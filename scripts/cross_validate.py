@@ -58,7 +58,8 @@ def parse_args():
     p.add_argument("--data-root", default="./data")
     p.add_argument("--datasets", default="cub,cars,dogs,flowers,dtd,omniglot")
     p.add_argument("--arches", default="hyper,nonspatial",
-                   help="comma list of {hyper,hyper-pure,nonspatial}")
+                   help="comma-separated methods; includes the external "
+                        "dinov2-proto and vpg-dinov2 pair-scoring baselines")
     p.add_argument("--seeds", default="1,2,3")
     p.add_argument("--K", type=int, default=10)
     p.add_argument("--neg-same-domain-ratio", type=float, default=0.5,
@@ -76,9 +77,14 @@ def parse_args():
     p.add_argument("--baseline-epochs", type=int, default=12)
     p.add_argument("--baseline-lr", type=float, default=1e-4)
     p.add_argument("--adapt-epochs", type=int, default=5)
+    p.add_argument("--adapt-scheduler", choices=("none", "cosine"),
+                   default="none")
     p.add_argument("--lr-side", type=float, default=3e-4)
     p.add_argument("--feature-level", default="l4")
     p.add_argument("--n-kernels", type=int, default=2)
+    p.add_argument("--hyper-alpha-init", type=float, default=0.1)
+    p.add_argument("--hyper-head-pooling", choices=("gap", "gap_top5"),
+                   default="gap")
     p.add_argument("--levels", default="l2,l3")
     p.add_argument("--residual-levels", default="l3")
     p.add_argument("--side-ch", type=int, default=32)
@@ -175,8 +181,9 @@ def train_baseline_multi(source_datasets, args):
         combined.targets, m=4, batch_size=args.batch_size,
         seed=args.baseline_seed,
     )
+    use_cuda = torch.device(args.device).type == "cuda"
     loader = DataLoader(combined, batch_sampler=sampler,
-                        num_workers=args.num_workers)
+                        num_workers=args.num_workers, pin_memory=use_cuda)
 
     set_seed(args.baseline_seed)
     model = SiameseBaseline(embedding_dim=128, pretrained=True).to(args.device)
@@ -184,28 +191,15 @@ def train_baseline_multi(source_datasets, args):
 
     same_domain_ratio = getattr(args, "neg_same_domain_ratio", 0.5)
     print(f"  neg same-domain ratio target: {same_domain_ratio:.2f}")
+    class_to_domain = dict(zip(combined.targets, combined.domains))
     epoch_stats = {}
     for epoch in range(1, args.baseline_epochs + 1):
         model.train()
         tot, n = 0.0, 0
         epoch_stats = {}
         for imgs, labels in loader:
-            imgs = imgs.to(args.device)
-            labels = labels.to(args.device)
-            # domains for this batch
-            idxs = labels.cpu().tolist()
-            # sampler yields in order, but we need index; get from dataset
-            # loader is over `combined`, sampler yields indices
-            # easier: infer domains by class → domain mapping
-            # Build c2d fresh per fold (class->domain mapping differs
-            # between folds because source dataset sizes differ)
-            if "_c2d_fold" not in locals() or _c2d_fold_id != id(combined):
-                _c2d = {}
-                for k, lab in enumerate(combined.targets):
-                    _c2d[lab] = combined.domains[k]
-                _c2d_fold = _c2d
-                _c2d_fold_id = id(combined)
-            batch_domains = [_c2d_fold.get(l, -1) for l in idxs]
+            imgs = imgs.to(args.device, non_blocking=use_cuda)
+            batch_domains = [class_to_domain[label] for label in labels.tolist()]
             pi, ni = build_pairs(labels, domains=batch_domains,
                                   same_domain_ratio=same_domain_ratio,
                                   stats=epoch_stats)
@@ -270,7 +264,20 @@ def sample_supports_queries(dataset, K, M, seed, max_classes=None):
         queries[c] = [dataset[i][0] for i in idxs[K:K + m_local]]
     return supports, queries
 
-def eval_pair_acc(model, queries, pairs_per_class, seed):
+def _hyper_episode_features(model, images, device, cache=None):
+    if cache is not None:
+        return model.get_pair_features(images, cache=cache)
+    batches = [
+        model.get_pair_features(torch.stack(images[i:i + 32]).to(device), tower=model.tower_a)
+        for i in range(0, len(images), 32)
+    ]
+    pooled, maps = zip(*batches)
+    packed = ({key: torch.cat([batch[key] for batch in maps]) for key in maps[0]}
+              if isinstance(maps[0], dict) else torch.cat(maps))
+    return torch.cat(pooled), packed
+
+
+def eval_pair_acc(model, queries, pairs_per_class, seed, feature_cache=None):
     rng = random.Random(seed)
     classes = list(queries.keys())
     pos, neg = [], []
@@ -298,6 +305,42 @@ def eval_pair_acc(model, queries, pairs_per_class, seed):
             yield lst[i:i + n]
 
     model.eval()
+    if isinstance(model, SiameseBaseline) or (
+            isinstance(model, HyperComparisonNet) and model.tower_a is model.tower_b):
+        images = list({id(image): image for pair in pos + neg for image in pair}.values())
+        index = {id(image): i for i, image in enumerate(images)}
+        device = next(model.parameters()).device
+        with torch.no_grad():
+            if isinstance(model, SiameseBaseline):
+                pooled = (feature_cache.get(images) if feature_cache is not None else
+                          torch.cat([model.tower(torch.stack(batch).to(device))
+                                     for batch in chunks(images, 32)]))
+                embeddings = F.normalize(model.emb_head(pooled), dim=-1)
+            else:
+                pooled, maps = _hyper_episode_features(model, images, device, feature_cache)
+                if model.use_cosine_residual:
+                    embeddings = F.normalize(model.emb_head(pooled), dim=-1)
+
+            def scores(pairs):
+                result = []
+                for batch in chunks(pairs, 64):
+                    first = [index[id(a)] for a, _ in batch]
+                    second = [index[id(b)] for _, b in batch]
+                    if isinstance(model, SiameseBaseline):
+                        score = (embeddings[first] * embeddings[second]).sum(-1)
+                    else:
+                        first_maps = ({key: value[first] for key, value in maps.items()}
+                                      if isinstance(maps, dict) else maps[first])
+                        second_maps = ({key: value[second] for key, value in maps.items()}
+                                       if isinstance(maps, dict) else maps[second])
+                        score = model.score_features(
+                            pooled[first], first_maps,
+                            pooled[second], second_maps)
+                    result.append(score)
+                return torch.cat(result)
+
+            return pair_accuracy(scores(pos), scores(neg))
+
     sp, sn = [], []
     with torch.no_grad():
         for b in chunks(pos, 64):
@@ -336,6 +379,18 @@ def build_from_baseline(arch, baseline_ckpt, args):
             share_backbone=True,
             pretrained=False,
             symmetric=True,
+            combine_alpha_init=getattr(
+                args, "hyper_alpha_init",
+                getattr(args, "combine_alpha_init", 0.1)),
+            head_pooling=getattr(
+                args, "hyper_head_pooling",
+                getattr(args, "head_pooling", "gap")),
+            compact_channels=getattr(args, "compact_channels", 0),
+            compact_residual=getattr(args, "compact_residual", False),
+            aux_feature_level=getattr(args, "aux_feature_level", None),
+            spatial_context_channels=getattr(args, "spatial_context_channels", 0),
+            generator_level=getattr(args, "generator_level", "l4"),
+            head_downsample=getattr(args, "hyper_head_downsample", "none"),
         )
         model.tower_a.load_state_dict(baseline_ckpt["tower"])
         model.emb_head.load_state_dict(baseline_ckpt["head"])
@@ -393,6 +448,10 @@ def build_from_baseline(arch, baseline_ckpt, args):
         out_ch_per_kernel=args.out_ch,
         use_cosine_residual=use_cos,
         share_backbone=True, pretrained=False,
+        combine_alpha_init=getattr(
+            args, "hyper_alpha_init", getattr(args, "combine_alpha_init", 0.1)),
+        head_pooling=getattr(
+            args, "hyper_head_pooling", getattr(args, "head_pooling", "gap")),
     )
     model.tower_a.load_state_dict(baseline_ckpt["tower"])
     if use_cos:
@@ -400,8 +459,38 @@ def build_from_baseline(arch, baseline_ckpt, args):
     return model.to(args.device)
 
 
-def adapt_model(model, supports, args, arch):
-    from dynamic_siamese.profiler import Timer, record
+import math
+
+
+def _support_ce_backward(model, pooled, maps, query, refs, target, device,
+                         weight=1.0):
+    """Accumulate exact CE gradients in small batches using fixed BN statistics."""
+    refs = torch.tensor(refs, device=device)
+    n_classes, shots = refs.shape
+    chunks = refs.flatten().split(16)
+
+    def scores(indices):
+        q = torch.full_like(indices, query)
+        return model.score_features(pooled[q], maps[q], pooled[indices], maps[indices])
+
+    states = [(module, module.training) for module in model.modules()]
+    model.eval()
+    try:
+        with torch.no_grad():
+            logits = 5 * torch.cat([scores(ids) for ids in chunks]).view(n_classes, shots).mean(1)
+            weights = logits.softmax(0)
+            weights[target] -= 1
+            gradients = (weight * weights * (5 / shots)).repeat_interleave(shots).split(16)
+        for indices, gradient in zip(chunks, gradients):
+            scores(indices).backward(gradient)
+    finally:
+        for module, training in states:
+            module.training = training
+
+
+def adapt_model(model, supports, args, arch, feature_cache=None,
+                evaluation_epochs=(), on_epoch=None):
+    from dynamic_siamese.profiler import PhaseTimer, Timer, record
 
     for p in model.parameters():
         p.requires_grad = False
@@ -424,7 +513,7 @@ def adapt_model(model, supports, args, arch):
         params = list(model.adapt_params())
         for p in params:
             p.requires_grad = True
-        if hasattr(model, "head"):
+        if getattr(model, "head", None) is not None:
             model.head.train()
         if hasattr(model, "kernel_gen"):
             model.kernel_gen.train()
@@ -432,8 +521,132 @@ def adapt_model(model, supports, args, arch):
             model.side_blocks.train()
         elif hasattr(model, "side_block"):
             model.side_block.train()
+        if hasattr(model, "compact_score"):
+            model.compact_score.train()
+        if getattr(model, "compact_channels", 0):
+            model.feature_projection.train()
+        if getattr(model, "aux_feature_level", None):
+            model.aux_projection.train()
+            model.aux_kernel_gen.train()
+            model.aux_head.train()
 
     opt = AdamW(params, lr=args.lr_side)
+    scheduler_name = getattr(args, "adapt_scheduler", "none")
+    if scheduler_name == "cosine" and args.adapt_epochs > 0:
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            opt, T_max=args.adapt_epochs)
+    elif scheduler_name == "none":
+        scheduler = None
+    else:
+        raise ValueError("adapt_scheduler must be 'none' or 'cosine'")
+    from dynamic_siamese.profiler import record as _record
+    _record("trainable_params", sum(p.numel() for p in params))
+    optimizer_updates = 0
+
+    # Benchmark runs can cache the frozen tower features of support images.
+    # This preserves the exact support-pair set and optimizer updates while
+    # avoiding a redundant ResNet pass for every pair in every epoch.
+    if (getattr(args, "cache_frozen_pair_features", True)
+            and isinstance(model, HyperComparisonNet)
+            and model.tower_a is model.tower_b):
+        import itertools
+
+        classes = list(supports.keys())
+        support_images = [image for images in supports.values() for image in images]
+        support_indices = {id(image): i for i, image in enumerate(support_images)}
+        final_epoch_bce = None
+        evaluation_time = 0.0
+        with Timer(args.device) as train_timer:
+            pos_pairs = []
+            for images in supports.values():
+                class_pairs = list(itertools.combinations(
+                    range(len(images)), 2))
+                pair_cap = int(getattr(
+                    args, "max_adapt_pos_pairs_per_class", 0) or 0)
+                if pair_cap and len(class_pairs) > pair_cap:
+                    class_pairs = random.sample(class_pairs, pair_cap)
+                pos_pairs.extend((images[i], images[j], 1.0)
+                                 for i, j in class_pairs)
+            neg_pairs = []
+            for _ in range(max(len(pos_pairs), 200)):
+                c1, c2 = random.sample(classes, 2)
+                neg_pairs.append((random.choice(supports[c1]),
+                                  random.choice(supports[c2]), 0.0))
+            if pos_pairs and args.adapt_epochs > 0:
+                with torch.no_grad():
+                    pooled, maps = _hyper_episode_features(
+                        model, support_images, args.device, feature_cache)
+
+                pair_examples = [
+                    (support_indices[id(first)], support_indices[id(second)], int(label))
+                    for first, second, label in pos_pairs + neg_pairs
+                ]
+                episodic_ce = getattr(args, "episodic_ce", False)
+                if episodic_ce:
+                    rng = random.Random(args.episode_seed)
+                    groups = [[support_indices[id(image)] for image in images]
+                              for images in supports.values()]
+                    if any(len(group) != 10 for group in groups):
+                        raise ValueError("Episodic CE requires K=10")
+                for _epoch in range(args.adapt_epochs):
+                    epoch = _epoch + 1
+                    bce_sum = None
+                    if (getattr(args, "log_support_bce", False)
+                            and (epoch == args.adapt_epochs or epoch in evaluation_epochs)):
+                        bce_sum = pooled.new_zeros(())
+                    if episodic_ce:
+                        split = [rng.sample(group, 10) for group in groups]
+                        refs = [group[:8] for group in split]
+                        targets = rng.sample(range(len(groups)), min(10, len(groups)))
+                        steps = math.ceil(len(pair_examples) / args.batch_size)
+                        ce_steps = {i * steps // len(targets): c for i, c in enumerate(targets)}
+                    random.shuffle(pair_examples)
+                    for start in range(0, len(pair_examples), args.batch_size):
+                        indices = torch.tensor(
+                            pair_examples[start:start + args.batch_size],
+                            dtype=torch.long, device=args.device)
+                        first, second, targets = indices.unbind(dim=1)
+                        first_maps = ({key: value[first] for key, value in maps.items()}
+                                      if isinstance(maps, dict) else maps[first])
+                        second_maps = ({key: value[second] for key, value in maps.items()}
+                                       if isinstance(maps, dict) else maps[second])
+                        similarities = model.score_features(
+                            pooled[first], first_maps,
+                            pooled[second], second_maps)
+
+                        loss = F.binary_cross_entropy_with_logits(
+                            similarities * 5.0, targets.float())
+                        if bce_sum is not None:
+                            bce_sum.add_(loss.detach() * targets.numel())
+                        opt.zero_grad(set_to_none=True)
+                        loss.backward()
+                        if episodic_ce and start // args.batch_size in ce_steps:
+                            target = ce_steps[start // args.batch_size]
+                            _support_ce_backward(
+                                model, pooled, maps, rng.choice(split[target][8:]),
+                                refs, target, args.device,
+                                weight=getattr(args, "episodic_ce_weight", 1.0))
+                        opt.step()
+                        optimizer_updates += 1
+                    if scheduler is not None:
+                        scheduler.step()
+                    if bce_sum is not None:
+                        final_epoch_bce = bce_sum.item() / len(pair_examples)
+                    if epoch in evaluation_epochs:
+                        modes = [(module, module.training) for module in model.modules()]
+                        try:
+                            with PhaseTimer(args.device) as evaluation_timer:
+                                train_time = evaluation_timer.t0 - train_timer.t0 - evaluation_time
+                                on_epoch(model, epoch, optimizer_updates, final_epoch_bce, train_time)
+                        finally:
+                            for module, training in modes:
+                                module.training = training
+                        evaluation_time += evaluation_timer.time_s
+        record("train_time_s", train_timer.time_s - evaluation_time)
+        record("optimizer_updates", optimizer_updates)
+        if final_epoch_bce is not None:
+            record("support_train_bce", final_epoch_bce)
+        return model
 
     import itertools
     classes = list(supports.keys())
@@ -446,6 +659,11 @@ def adapt_model(model, supports, args, arch):
         c1, c2 = random.sample(classes, 2)
         neg_pairs.append((random.choice(supports[c1]),
                           random.choice(supports[c2])))
+
+    if not pos_pairs:
+        record("train_time_s", 0.0)
+        record("optimizer_updates", 0)
+        return model
 
     all_pairs = ([(a, b, 1.0) for a, b in pos_pairs]
                  + [(a, b, 0.0) for a, b in neg_pairs])
@@ -464,7 +682,11 @@ def adapt_model(model, supports, args, arch):
                 opt.zero_grad()
                 loss.backward()
                 opt.step()
+                optimizer_updates += 1
+            if scheduler is not None:
+                scheduler.step()
     record("train_time_s", train_timer.time_s)
+    record("optimizer_updates", optimizer_updates)
     return model
 
 
@@ -539,6 +761,14 @@ def main():
     datasets = [x.strip() for x in args.datasets.split(",") if x.strip()]
     arches = [x.strip() for x in args.arches.split(",") if x.strip()]
     seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
+    external_pair_arches = {"dinov2-proto", "vpg-dinov2"}
+    unknown_arches = sorted(set(arches) - ({"baseline", "cosine", "hyper",
+        "hyper-pure", "hyper-sym", "hyper-hybrid", "hyper-multi",
+        "nonspatial"} | set(BASELINE_ARCHS) | external_pair_arches))
+    if unknown_arches:
+        raise ValueError("Unknown architecture(s): {}".format(unknown_arches))
+
+    dino_encoder = None
 
     print("Device:", args.device)
     print("Datasets:", datasets)
@@ -614,6 +844,14 @@ def main():
             continue
         print("  holdout target:", target.stats())
 
+        # Reuse the exact frozen DINOv2 and VPG implementations used by the
+        # external-benchmark runner. Initialize lazily only when a target fold
+        # is available and one of these optional methods was requested.
+        if (dino_encoder is None
+                and external_pair_arches.intersection(arches)):
+            from benchmark_episode_runner import DinoV2Encoder
+            dino_encoder = DinoV2Encoder(args.device)
+
         # baseline eval on holdout
         base_model = SiameseBaseline(embedding_dim=128, pretrained=False)
         base_model.tower.load_state_dict(ckpt["tower"])
@@ -655,7 +893,23 @@ def main():
                 sup, qry = seed_splits[seed]
                 base_acc_seed = base_acc_by_seed[seed]
                 _finetune_time_s = 0.0
-                if getattr(args, 'finetune', False):
+                if arch in external_pair_arches:
+                    from benchmark_episode_runner import (
+                        _classification_pair_accuracy, _prototype_logits,
+                        _vpg_logits,
+                    )
+                    _external_timer = _TT(args.device)
+                    _external_timer.__enter__()
+                    if arch == "dinov2-proto":
+                        logits, labels, _ = _prototype_logits(
+                            dino_encoder.embed, sup, qry, args.device)
+                    else:
+                        logits, labels = _vpg_logits(
+                            dino_encoder, sup, qry)
+                    a = _classification_pair_accuracy(logits, labels, seed)
+                    _external_timer.__exit__(None, None, None)
+                    _record("infer_time_s", _external_timer.time_s)
+                elif getattr(args, 'finetune', False):
                     pass  # SiameseBaseline from module-level import
                     _m = SiameseBaseline(embedding_dim=128, pretrained=False)
                     _m.tower.load_state_dict(ckpt['tower'])
@@ -701,6 +955,9 @@ def main():
                 else:
                     model = build_from_baseline(arch, ckpt, args)
                     model = adapt_model(model, sup, args, arch)
+                    _record("trainable_params", sum(
+                        p.numel() for p in model.parameters()
+                        if p.requires_grad))
                     a = eval_pair_acc(model, qry, 5, seed=seed)
                 if _finetune_time_s:
                     # Preserve encoder fine-tuning time alongside any later
@@ -720,10 +977,16 @@ def main():
                     _st.get("train_time_s", 0.0))
                 row.setdefault("_infer", []).append(
                     _st.get("infer_time_s", 0.0))
+                row.setdefault("_params", []).append(
+                    _st.get("trainable_params", 0))
+                row.setdefault("_updates", []).append(
+                    _st.get("optimizer_updates", 0))
             for _key, _name in [("_times", "total_time_s"),
                                  ("_peaks", "peak_mb"),
                                  ("_train", "train_time_s"),
-                                 ("_infer", "infer_time_s")]:
+                                 ("_infer", "infer_time_s"),
+                                 ("_params", "trainable_params"),
+                                 ("_updates", "optimizer_updates")]:
                 if _key in row and row[_key]:
                     _vals = row.pop(_key)
                     row[f"{arch}_{_name}_mean"] = mean(_vals)
@@ -753,7 +1016,9 @@ def main():
                      arch + "_train_time_s_mean", arch + "_train_time_s_min",
                      arch + "_train_time_s_max",
                      arch + "_infer_time_s_mean", arch + "_infer_time_s_min",
-                     arch + "_infer_time_s_max"]
+                     arch + "_infer_time_s_max",
+                     arch + "_trainable_params_mean",
+                     arch + "_optimizer_updates_mean"]
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(",".join(keys) + "\n")
             for r in results:

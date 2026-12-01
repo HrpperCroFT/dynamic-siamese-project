@@ -12,7 +12,7 @@ import random as _r
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from .profiler import Timer, record
+from .profiler import PhaseTimer, Timer, record
 
 
 class SupportGuidedEnhancer(nn.Module):
@@ -64,18 +64,17 @@ class SupportGuidedEnhancer(nn.Module):
         return tgt_feat + self.out_scale * out.view(B, C, H, W)
 
 
-def _tower_to_layer3(tower, x):
-    h = tower.stem(x)
-    h = tower.layer1(h)
-    h = tower.layer2(h)
-    h = tower.layer3(h)
-    return h
+def _stage_maps(tower, images, device, level, cache):
+    if cache is not None:
+        return cache.get(images, level)[1]
+    return torch.cat([
+        tower.features_at(torch.stack(images[i:i + 32]).to(device), level)
+        for i in range(0, len(images), 32)
+    ])
 
 
-def _tower_from_layer3(tower, h, emb_head):
-    z = tower.layer4(h)
-    z = tower.pool(z).flatten(1)
-    return F.normalize(emb_head(z), dim=-1)
+def _embed_from_stage(tower, features, emb_head, level):
+    return F.normalize(emb_head(tower.from_stage(features, level)), dim=-1)
 
 
 class FullChannelSupportGuidedEnhancer(nn.Module):
@@ -100,39 +99,53 @@ class FullChannelSupportGuidedEnhancer(nn.Module):
         self.mix = nn.Parameter(torch.zeros(n_kernels))
         self.out_scale = nn.Parameter(torch.zeros(1))
 
-    def forward(self, ref_feat, tgt_feat):
-        B, C, H, W = tgt_feat.shape
-        if ref_feat.shape != tgt_feat.shape:
-            raise ValueError("reference and target feature maps must match")
+    def reference_kernel(self, ref_feat):
         ref = ref_feat * self.attn(ref_feat)
         pooled = F.adaptive_avg_pool2d(ref, 1).flatten(1)
         kernels = self.kernel_gen(pooled).view(
-            B, self.n_kernels, C, C, self.k, self.k,
-        )
-        # Apply each sample's dense CxC kernel independently via grouped conv.
-        x = tgt_feat.reshape(1, B * C, H, W)
+            len(ref), self.n_kernels, self.C, self.C, self.k, self.k)
         mix = torch.softmax(self.mix, dim=0)
-        out = torch.zeros_like(tgt_feat)
-        for i in range(self.n_kernels):
-            weight = kernels[:, i].reshape(B * C, C, self.k, self.k)
-            response = F.conv2d(x, weight, padding=self.k // 2, groups=B)
-            out = out + mix[i] * response.reshape(B, C, H, W)
-        return tgt_feat + self.out_scale * out
+        # The same linear combination can be applied before the convolution.
+        return torch.einsum("n,bnoihw->boihw", mix, kernels)
+
+    def apply_kernel(self, tgt_feat, kernel):
+        batch, channels, height, width = tgt_feat.shape
+        response = F.conv2d(
+            tgt_feat.reshape(1, batch * channels, height, width),
+            kernel.reshape(batch * channels, channels, self.k, self.k),
+            padding=self.k // 2, groups=batch)
+        return tgt_feat + self.out_scale * response.reshape_as(tgt_feat)
+
+    def forward(self, ref_feat, tgt_feat):
+        return self.apply_kernel(tgt_feat, self.reference_kernel(ref_feat))
+
+
+def _dense_eval_kernels(enhancer, features):
+    # An l4 dense kernel is larger than an l3 kernel. Bound persistent
+    # storage so high-shot episodes can still use the uncached scorer.
+    bytes_per_image = enhancer.C ** 2 * enhancer.k ** 2 * features[0].element_size()
+    if sum(len(group) for group in features) * bytes_per_image > 256 * 1024**2:
+        return None
+    return [torch.cat([enhancer.reference_kernel(batch) for batch in group.split(8)])
+            for group in features]
 
 
 def relationgcn_full_pair_accuracy(model, supports, queries, device,
                                    ft_epochs=15, lr=1e-3, hidden=64,
                                    n_kernels=4, kernel_size=3,
-                                   pairs_per_class=5, seed=0, **kw):
+                                   pairs_per_class=5, seed=0,
+                                   feature_level="l3", feature_cache=None, **kw):
     """Evaluate the older dense-channel RelationGCN-style adaptation."""
     model.eval()
     tower, head = model.tower, model.emb_head
     classes = sorted(supports.keys())
     enh = FullChannelSupportGuidedEnhancer(
-        in_channels=256, hidden=hidden, kernel_size=kernel_size,
+        in_channels=tower.STAGE_CHANNELS[feature_level], hidden=hidden, kernel_size=kernel_size,
         n_kernels=n_kernels,
     ).to(device)
     opt = torch.optim.Adam(enh.parameters(), lr=lr)
+    record("trainable_params", sum(p.numel() for p in enh.parameters()))
+    optimizer_updates = 0
     for p in model.parameters():
         p.requires_grad = False
 
@@ -148,20 +161,15 @@ def relationgcn_full_pair_accuracy(model, supports, queries, device,
         pair_indices.append((c1, i, c2, j, 0.0))
 
     with Timer(device) as train_timer:
-        features = {}
         with torch.no_grad():
-            for c in classes:
-                batches = []
-                for start in range(0, len(supports[c]), 32):
-                    x = torch.stack(supports[c][start:start + 32]).to(device)
-                    batches.append(_tower_to_layer3(tower, x))
-                features[c] = torch.cat(batches)
+            features = {c: _stage_maps(tower, supports[c], device, feature_level, feature_cache)
+                        for c in classes}
         pairs = [(features[c1][i], features[c2][j], y)
                  for c1, i, c2, j, y in pair_indices]
 
         def symmetric_score(fa, fb):
-            ea = _tower_from_layer3(tower, enh(fb, fa), head)
-            eb = _tower_from_layer3(tower, enh(fa, fb), head)
+            ea = _embed_from_stage(tower, enh(fb, fa), head, feature_level)
+            eb = _embed_from_stage(tower, enh(fa, fb), head, feature_level)
             return (ea * eb).sum(-1)
 
         for _ in range(ft_epochs):
@@ -175,17 +183,22 @@ def relationgcn_full_pair_accuracy(model, supports, queries, device,
                 logits = symmetric_score(f1, f2) * 5.0
                 loss = F.binary_cross_entropy_with_logits(logits, target)
                 opt.zero_grad(); loss.backward(); opt.step()
+                optimizer_updates += 1
     record("train_time_s", train_timer.time_s)
+    record("optimizer_updates", optimizer_updates)
 
     enh.eval()
     with Timer(device) as infer_timer, torch.no_grad():
-        query_features = {}
-        for c in classes:
-            batches = []
-            for start in range(0, len(queries[c]), 32):
-                x = torch.stack(queries[c][start:start + 32]).to(device)
-                batches.append(_tower_to_layer3(tower, x))
-            query_features[c] = torch.cat(batches)
+        query_features = {c: _stage_maps(tower, queries[c], device, feature_level, feature_cache)
+                          for c in classes}
+        query_kernels = _dense_eval_kernels(enh, list(query_features.values()))
+        kernels_by_feature = {}
+        if query_kernels is not None:
+            # Hold the row views that are also used by the pair sampler.
+            query_features = {c: tuple(query_features[c].unbind()) for c in classes}
+            kernels_by_feature = {
+                id(row): kernel for c, group in zip(classes, query_kernels)
+                for row, kernel in zip(query_features[c], group)}
         rng_eval = _r.Random(seed)
         positives, negatives = [], []
         for c in classes:
@@ -208,8 +221,13 @@ def relationgcn_full_pair_accuracy(model, supports, queries, device,
                 batch = pairs[start:start + 16]
                 f1 = torch.stack([p[0] for p in batch])
                 f2 = torch.stack([p[1] for p in batch])
-                ea = _tower_from_layer3(tower, enh(f2, f1), head)
-                eb = _tower_from_layer3(tower, enh(f1, f2), head)
+                if query_kernels is None:
+                    a, b = enh(f2, f1), enh(f1, f2)
+                else:
+                    a = enh.apply_kernel(f1, torch.stack([kernels_by_feature[id(p[1])] for p in batch]))
+                    b = enh.apply_kernel(f2, torch.stack([kernels_by_feature[id(p[0])] for p in batch]))
+                ea = _embed_from_stage(tower, a, head, feature_level)
+                eb = _embed_from_stage(tower, b, head, feature_level)
                 scores.append((ea * eb).sum(-1))
             return torch.cat(scores)
 
@@ -223,7 +241,8 @@ def relationgcn_full_pair_accuracy(model, supports, queries, device,
 def relationgcn_pair_accuracy(model, supports, queries, device,
                                 ft_epochs=15, lr=1e-3, hidden=64,
                                 n_kernels=4, kernel_size=3,
-                                pairs_per_class=5, seed=0, **kw):
+                                pairs_per_class=5, seed=0,
+                                feature_level="l3", feature_cache=None, **kw):
     """Train SupportGuidedEnhancer on support, eval on query (symmetric)."""
     model.eval()
     tower = model.tower
@@ -231,10 +250,12 @@ def relationgcn_pair_accuracy(model, supports, queries, device,
     classes = sorted(supports.keys())
 
     enh = SupportGuidedEnhancer(
-        in_channels=256, hidden=hidden, kernel_size=kernel_size,
+        in_channels=tower.STAGE_CHANNELS[feature_level], hidden=hidden, kernel_size=kernel_size,
         n_kernels=n_kernels,
     ).to(device)
     opt = torch.optim.Adam(enh.parameters(), lr=lr)
+    record("trainable_params", sum(p.numel() for p in enh.parameters()))
+    optimizer_updates = 0
 
     # freeze backbone (just in case)
     for p in model.parameters():
@@ -256,21 +277,16 @@ def relationgcn_pair_accuracy(model, supports, queries, device,
 
     # ---- training: symmetric enhancement ----
     def embed_feature_pair_sym(fa, fb):
-        """fa, fb: cached (B, 256, H, W) layer3 features."""
-        ea = _tower_from_layer3(tower, enh(fb, fa), head)
-        eb = _tower_from_layer3(tower, enh(fa, fb), head)
+        """Score symmetric pairs from cached stage maps."""
+        ea = _embed_from_stage(tower, enh(fb, fa), head, feature_level)
+        eb = _embed_from_stage(tower, enh(fa, fb), head, feature_level)
         return (ea * eb).sum(-1)
 
     with Timer(device) as train_timer:
-        support_features = {}
         with torch.no_grad():
-            for c in classes:
-                image_batches = []
-                imgs = supports[c]
-                for start in range(0, len(imgs), 32):
-                    x = torch.stack(imgs[start:start + 32]).to(device)
-                    image_batches.append(_tower_to_layer3(tower, x))
-                support_features[c] = torch.cat(image_batches)
+            support_features = {
+                c: _stage_maps(tower, supports[c], device, feature_level, feature_cache)
+                for c in classes}
 
         train_pairs = [
             (support_features[c1][i], support_features[c2][j], label)
@@ -287,19 +303,15 @@ def relationgcn_pair_accuracy(model, supports, queries, device,
                 sim = embed_feature_pair_sym(f1, f2) * 5.0
                 loss = F.binary_cross_entropy_with_logits(sim, t)
                 opt.zero_grad(); loss.backward(); opt.step()
+                optimizer_updates += 1
     record("train_time_s", train_timer.time_s)
+    record("optimizer_updates", optimizer_updates)
 
     # ---- eval: symmetric on query ----
     enh.eval()
     with Timer(device) as infer_timer, torch.no_grad():
-        query_features = {}
-        for c in classes:
-            image_batches = []
-            imgs = queries[c]
-            for start in range(0, len(imgs), 32):
-                x = torch.stack(imgs[start:start + 32]).to(device)
-                image_batches.append(_tower_to_layer3(tower, x))
-            query_features[c] = torch.cat(image_batches)
+        query_features = {c: _stage_maps(tower, queries[c], device, feature_level, feature_cache)
+                          for c in classes}
 
         rng2 = _r.Random(seed)
         qpos, qneg = [], []
@@ -331,3 +343,131 @@ def relationgcn_pair_accuracy(model, supports, queries, device,
         sn = batch_sim(qneg)
     record("infer_time_s", infer_timer.time_s)
     return (sp.unsqueeze(1) > sn.unsqueeze(0)).float().mean().item()
+
+
+def relationgcn_classification_logits(model, supports, queries, device,
+                                     dense=False, ft_epochs=5, lr=1e-3,
+                                     hidden=64, n_kernels=4, kernel_size=3,
+                                     max_pairs_per_class=25, seed=0,
+                                     feature_level="l3", feature_cache=None):
+    """Few-shot classification using the task-adapted RelationGCN scorer.
+
+    The support labels train the same symmetric support-guided enhancer as the
+    pair-ranking implementation. Query class logits are the mean symmetric
+    pair scores against each class's support images; query labels are returned
+    only for metric computation by the caller.
+    """
+    model.eval()
+    tower, head = model.tower, model.emb_head
+    for parameter in model.parameters():
+        parameter.requires_grad_(False)
+    classes = sorted(supports)
+    enhancer_cls = (FullChannelSupportGuidedEnhancer if dense
+                    else SupportGuidedEnhancer)
+    enhancer = enhancer_cls(
+        in_channels=tower.STAGE_CHANNELS[feature_level], hidden=hidden, kernel_size=kernel_size,
+        n_kernels=n_kernels,
+    ).to(device)
+    optimizer = torch.optim.Adam(enhancer.parameters(), lr=lr)
+
+    with torch.no_grad():
+        support_features = {
+            c: _stage_maps(tower, supports[c], device, feature_level, feature_cache)
+            for c in classes}
+
+    def symmetric_score(first, second, first_kernel=None, second_kernel=None):
+        if first_kernel is None:
+            a, b = enhancer(second, first), enhancer(first, second)
+        else:
+            a = enhancer.apply_kernel(first, second_kernel)
+            b = enhancer.apply_kernel(second, first_kernel)
+        first_embedding = _embed_from_stage(tower, a, head, feature_level)
+        second_embedding = _embed_from_stage(tower, b, head, feature_level)
+        return (first_embedding * second_embedding).sum(-1)
+
+    rng = _r.Random(seed)
+    updates = 0
+    with PhaseTimer(device) as train_timer:
+        positive = []
+        for cls in classes:
+            pairs = list(itertools.combinations(range(len(support_features[cls])), 2))
+            rng.shuffle(pairs)
+            if max_pairs_per_class > 0:
+                pairs = pairs[:max_pairs_per_class]
+            positive.extend((cls, i, cls, j, 1.0) for i, j in pairs)
+        negative = []
+        negative_count = max(len(positive), 200) if len(classes) > 1 else 0
+        for _ in range(negative_count):
+            first, second = rng.sample(classes, 2)
+            negative.append((first, rng.randrange(len(support_features[first])),
+                             second, rng.randrange(len(support_features[second])),
+                             0.0))
+        pair_indices = positive + negative
+        if positive:
+            for _ in range(ft_epochs):
+                rng.shuffle(pair_indices)
+                for start in range(0, len(pair_indices), 16):
+                    batch = pair_indices[start:start + 16]
+                    first = torch.stack([support_features[a][i]
+                                         for a, i, _, _, _ in batch])
+                    second = torch.stack([support_features[b][j]
+                                          for _, _, b, j, _ in batch])
+                    labels = torch.tensor([label for *_, label in batch],
+                                          dtype=torch.float32, device=device)
+                    logits = symmetric_score(first, second) * 5.0
+                    loss = F.binary_cross_entropy_with_logits(logits, labels)
+                    optimizer.zero_grad(set_to_none=True)
+                    loss.backward()
+                    optimizer.step()
+                    updates += 1
+
+    enhancer.eval()
+    logits_by_class = []
+    query_labels = []
+    with PhaseTimer(device) as infer_timer, torch.no_grad():
+        query_maps = [_stage_maps(tower, queries[c], device, feature_level, feature_cache)
+                      for c in classes]
+        kernels = (_dense_eval_kernels(
+            enhancer, [support_features[c] for c in classes] + query_maps)
+            if dense else None)
+        for local_class, cls in enumerate(classes):
+            query_images = queries[cls]
+            query_features = query_maps[local_class]
+            class_scores = []
+            for support_idx, support_cls in enumerate(classes):
+                refs = support_features[support_cls]
+                per_query = []
+                local_kernels = kernels
+                if dense and local_kernels is None:
+                    # High-shot episodes can cache one query/support class
+                    # block even when the full episode exceeds the budget.
+                    local_kernels = _dense_eval_kernels(enhancer, [refs, query_features])
+                    if local_kernels is not None:
+                        support_kernel, query_kernel = local_kernels
+                elif local_kernels is not None:
+                    support_kernel = kernels[support_idx]
+                    query_kernel = kernels[len(classes) + local_class]
+
+                # Bound per-call memory independently of the shot count.
+                # Flat indices keep the same query-major ordering.
+                pair_batch_size = 16 if dense else 40
+                for start in range(0, len(query_features) * len(refs), pair_batch_size):
+                    stop = min(start + pair_batch_size, len(query_features) * len(refs))
+                    flat = torch.arange(start, stop, device=device)
+                    q_index, s_index = flat // len(refs), flat % len(refs)
+                    first, second = query_features[q_index], refs[s_index]
+                    if local_kernels is None:
+                        scores = symmetric_score(first, second)
+                    else:
+                        scores = symmetric_score(
+                            first, second, query_kernel[q_index], support_kernel[s_index])
+                    per_query.append(scores)
+                class_scores.append(torch.cat(per_query).view(-1, len(refs)).mean(1))
+            logits_by_class.append(torch.stack(class_scores, dim=1))
+            query_labels.extend([local_class] * len(query_images))
+
+    record("train_time_s", train_timer.time_s)
+    record("infer_time_s", infer_timer.time_s)
+    record("trainable_params", sum(p.numel() for p in enhancer.parameters()))
+    record("optimizer_updates", updates)
+    return torch.cat(logits_by_class).cpu(), torch.tensor(query_labels)

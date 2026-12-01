@@ -1,0 +1,86 @@
+{
+  "config_hash": "5764bc65dbdaeda3d498921def9bb8fa604ee7b6e1da79588acfbe12d3634fe5",
+  "config": {
+    "datasets": [
+      "cub",
+      "cars",
+      "dogs",
+      "flowers",
+      "nabirds",
+      "aircraft"
+    ],
+    "K": [
+      10
+    ],
+    "M_per_class": 10,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "data_root": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\data",
+    "methods": [
+      "hyper-sym-classification"
+    ],
+    "balanced_source": [
+      50,
+      27
+    ],
+    "min_target_images_per_class": 25,
+    "baseline_seed": 42,
+    "baseline_epochs": 12,
+    "baseline_lr": 0.0001,
+    "batch_size": 32,
+    "neg_same_domain_ratio": 0.5,
+    "adapt_epochs": 15,
+    "lr_side": 0.0003,
+    "target_adapt_updates": 0,
+    "adapt_scheduler": "none",
+    "relationnet": [
+      30,
+      0.001,
+      64
+    ],
+    "relationgcn": [
+      15,
+      0.001,
+      "l3"
+    ],
+    "relationgcn_full_kernels": 4,
+    "tsa": [
+      40,
+      0.5,
+      1.0
+    ],
+    "generator_level": "l4",
+    "hyper_head_downsample": "stride2",
+    "hyper_sym": [
+      2,
+      16,
+      "l3",
+      0.1,
+      "gap",
+      1.0
+    ],
+    "adapter_pretrain": [
+      200,
+      0.0003
+    ],
+    "eval_classes": 50,
+    "device": "cuda",
+    "implementation_sha256": "25af9a1aaabc5ce131c4ab22886a8d26dcdfd2232bdac7d114726ed24166afb5",
+    "log_support_bce": true
+  },
+  "methods": [
+    "hyper-sym-classification"
+  ],
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ]
+}

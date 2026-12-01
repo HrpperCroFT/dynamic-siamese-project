@@ -19,6 +19,7 @@ from .generator import KernelGenerator, SpatialKernelGenerator
 class ResNetTower(nn.Module):
     """ResNet18 backbone with optional side-block between L3 and L4."""
 
+    STAGE_CHANNELS = {"l1": 64, "l2": 128, "l3": 256, "l4": 512}
     LAYER3_CH = 256
     LAYER4_CH = 512
 
@@ -47,25 +48,29 @@ class ResNetTower(nn.Module):
             return out, feats
         return out
 
-    def forward_features(self, x, level="l3"):
-        """Return (pooled_output, feature_map_at_level).
+    def stages(self):
+        return {"l1": self.layer1, "l2": self.layer2,
+                "l3": self.layer3, "l4": self.layer4}
 
-        level: one of 'l1', 'l2', 'l3', 'l4'. side_block is not applied
-        (used by HyperComparisonNet, which has no side-block).
-        """
-        layers = {
-            "l1": self.layer1, "l2": self.layer2,
-            "l3": self.layer3, "l4": self.layer4,
-        }
-        order = ["l1", "l2", "l3", "l4"]
+    def features_at(self, x, level):
         x = self.stem(x)
-        feats = None
-        for name in order:
-            x = layers[name](x)
+        for name, stage in self.stages().items():
+            x = stage(x)
             if name == level:
-                feats = x
-        out = self.pool(x).flatten(1)
-        return out, feats
+                return x
+        raise ValueError("Unknown ResNet stage: {}".format(level))
+
+    def from_stage(self, x, level):
+        stages = self.stages()
+        names = list(stages)
+        for name in names[names.index(level) + 1:]:
+            x = stages[name](x)
+        return self.pool(x).flatten(1)
+
+    def forward_features(self, x, level="l3"):
+        """Return the final pooled output and the selected stage map."""
+        feats = self.features_at(x, level)
+        return self.from_stage(feats, level), feats
 
 
 class SideBlock(nn.Module):
@@ -237,3 +242,54 @@ class SiameseBaseline(nn.Module):
     def predict_prob(self, x1, x2):
         """Probability of similarity in [0, 1]. Matches training loss."""
         return torch.sigmoid(self(x1, x2) * 5.0)
+
+
+class FrozenEpisodeFeatures:
+    """Cache features by image identity and stage for one frozen encoder.
+
+    Keep the original tensor references for the lifetime of the episode.
+    Only tensors derived from the frozen tower belong in this cache.
+    """
+    def __init__(self, tower, device, images, levels=()):
+        self.tower = tower
+        self.device = device
+        self.images = tuple(images)
+        self.indices = {id(image): i for i, image in enumerate(self.images)}
+        self.features = {}
+        self.pooled = None
+        self.levels = set(levels)
+        if self.levels.difference(tower.STAGE_CHANNELS):
+            raise ValueError("Unknown stage in episode feature cache")
+
+    @torch.no_grad()
+    def get(self, images, level=None):
+        if self.tower.training:
+            raise RuntimeError("Episode feature caching requires a tower in eval mode")
+        if level is not None and level not in self.tower.STAGE_CHANNELS:
+            raise ValueError("Unknown ResNet stage: {}".format(level))
+        indices = [self.indices[id(image)] for image in images]
+        if self.pooled is None or (level is not None and level not in self.features):
+            missing = self.levels.difference(self.features)
+            if level is not None and level not in self.features:
+                missing.add(level)
+            stage_batches = {name: [] for name in missing}
+            pooled_batches = []
+            stages = self.tower.stages()
+            for start in range(0, len(self.images), 32):
+                batch = torch.stack(self.images[start:start + 32]).to(self.device)
+                features = self.tower.stem(batch)
+                for name, stage in stages.items():
+                    features = stage(features)
+                    if name in missing:
+                        stage_batches[name].append(features)
+                if self.pooled is None:
+                    pooled_batches.append(self.tower.pool(features).flatten(1))
+            if self.pooled is None:
+                self.pooled = torch.cat(pooled_batches)
+            self.features.update({name: torch.cat(batches)
+                                  for name, batches in stage_batches.items()})
+        key = torch.as_tensor(indices, device=self.pooled.device, dtype=torch.long)
+        pooled = self.pooled.index_select(0, key)
+        if level is None:
+            return pooled
+        return pooled, self.features[level].index_select(0, key)

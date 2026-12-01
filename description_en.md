@@ -2,6 +2,24 @@
 
 ## 1. Task
 
+**Current preliminary result.** The configuration fixed for the next
+evaluation uses layer4 GAP as the generator input, applies the kernels to
+layer4 and adapts for 10 epochs. At K=10 on the six internal domains it
+achieves 45.96% accuracy@1 (95% CI 45.41–46.51), 84.50% class-profile pair
+accuracy (83.75–85.26) and 86.98% direct pair accuracy (86.55–87.40).
+It ranks third of ten on class-profile pair accuracy behind TSA and dense
+RelationGCN and fifth on accuracy@1. The paired differences from TSA are
+−16.17 points in accuracy@1 (95% CI −16.60 to −15.75) and −5.12 points
+in class-profile pair accuracy (−5.99 to −4.24). Against dense RelationGCN
+the class-profile difference is −0.80 points (−1.56 to −0.04). Direct
+pair accuracy measures Hyper-Sym's own similarity function.
+
+See the [consolidated report](results/preliminary_loocv_summary.md) for
+fold results, paired differences and ablations with 95% intervals. The
+intervals describe five seeds on fixed domains and omit configuration
+selection uncertainty. The internal benchmark results are preliminary.
+The [Meta Omnium evaluation](benchmark_protocols.md) is prepared.
+
 The goal is to compare images from novel classes that were not present among the training classes. Given an image pair, the model produces a similarity score. Quality is measured by how often a randomly sampled same-class pair scores higher than a different-class pair.
 
 The experiment uses leave-one-dataset-out (LOOCV): one dataset is held out as the target domain, while the other five are source domains for the baseline encoder. In the target domain, `K` support images per class are selected for adaptation and 10 disjoint query images per class are used for evaluation. We use `K = 5, 10, 15` and five seeds per fold.
@@ -14,9 +32,21 @@ The one-directional Hyper method adds the comparison head output to cosine simil
 
 `s(a,b) = cos(e(a),e(b)) + α h(a→b)`.
 
-The coefficient `α` is initialized to zero. Hyper-Sym averages the head outputs in both directions, `a→b` and `b→a`, while keeping the shared cosine residual. Hyper-Pure uses the learned head output without the cosine residual. Nonspatial is an ablation with one globally generated kernel.
+In the current implementation, `α` defaults to the small value `0.1` (configurable from the CLI). Hyper-Sym averages the head outputs in both directions, `a→b` and `b→a`, while keeping the shared cosine residual. Hyper-Pure uses the learned head output without the cosine residual. Nonspatial is an ablation with one globally generated kernel. A controlled `α=0/0.01/0.1` ablation found no reliable gain from nonzero initialization; the original E7/E8 tables used `α=0`. See E9 in [`experiments.md`](experiments.md) for details and conclusions.
 
-During adaptation, Hyper comparators optimize the generator and head using support pairs: all positive within-class combinations and a comparable number of negative pairs. Training uses BCE-with-logits on `5 × similarity`, five adaptation epochs, and AdamW with `lr=3e-4`. Query images are not used for this optimization.
+During adaptation, Hyper comparators optimize the generator and head using support pairs: all positive within-class combinations and a comparable number of negative pairs. Training uses BCE-with-logits on `5 × similarity`, usually five adaptation epochs, and AdamW with `lr=3e-4` without a scheduler. The number of optimizer updates depends on K; a K=5 check improved when its update budget matched K=10. Query images are not used to select epochs. See E10 in [`experiments.md`](experiments.md) for pooling, scheduler, and update-budget results.
+
+### Dynamic-head scale at inference
+
+In Hyper-Sym, the coefficient `α` learned during adaptation controls the symmetric dynamic head's contribution. We also tested a fixed post-adaptation multiplier `s`: class scores average `cos(e(q),e(support)) + s·α·h_sym(q,support)`. The current standard remains `s=1`; `s=0.5` and `s=0.75` are retained as sensitivity candidates, not replacements for the standard.
+
+An exploratory post-hoc sweep on the first five development seeds gave 47.07% at `s=0.5`, 46.87% at `s=0.75`, and 46.40% at `s=1`; those query labels were used during scale exploration. On ten new seeds 11–20 with full K=10 adaptation, the results were 45.42%, 45.39%, and 45.10%, respectively: paired differences from `s=1` were +0.32 pp (95% CI −0.02…+0.67) for `s=0.5` and +0.29 pp (+0.16…+0.41) for `s=0.75`. On the next fresh set, seeds 21–30, results were 46.16%, 46.24%, and 46.03%; differences were +0.13 pp (−0.07…+0.33) and +0.21 pp (+0.07…+0.35). Across seeds 11–30, the descriptive paired difference was +0.23 pp for `s=0.5` (95% CI +0.04…+0.41) and +0.25 pp for `s=0.75` (+0.16…+0.34). The gain is small, varies by domain, and should not be read as a major improvement.
+
+We separately tested per-episode calibration using two held-out support images per class. Selected scales varied widely and did not improve query top-1 over `s=1`. That setup adapted on only eight examples, so its absolute accuracy is not directly comparable with full K=10 adaptation. E23–E26 in [`experiments.md`](experiments.md) contain the protocols, detailed results, intervals, and limitations.
+
+The default class score averages query scores over all support examples. On new seeds, we compared the mean of the top three scores with the mean over all ten supports: accuracy@1 fell by 0.67 pp (95% CI −1.30…−0.04), so the standard mean aggregation remains (E27 in [`experiments.md`](experiments.md)).
+
+We also tested an auxiliary episodic classification loss during Hyper-Sym adaptation with a pre-fixed weight of 0.1. Across six domains and ten new seeds, the paired difference from standard Hyper-Sym was +0.22 pp in accuracy@1 (95% CI −0.27 to +0.70) and +0.25 pp in pair accuracy (−0.02 to +0.52); both intervals include zero. Mean adaptation time increased about 2.5×. This variant is not included in the main method; see E28 in [`experiments.md`](experiments.md) for the protocol and artifacts.
 
 ## 3. Compared methods
 
@@ -82,6 +112,77 @@ Hyper-Sym has the highest fold-averaged score at all three K values and beats Re
 
 Hyper-Sym does not improve equally on every domain. For example, at K=15 it leads RelationGCN by 7.25 percentage points on Dogs, while RelationGCN leads by 1.08 points on Flowers. These differences are descriptive and should not be treated as a strict significance test with only five seeds.
 
+Four ideas for Hyper-Sym were subsequently evaluated on the same K=10 LOOCV episodes with five seeds: query profiles against support classes, a compact dynamic block, source-pair pretraining of the generator/head, and an additional layer3 branch alongside layer4. None showed a convincing accuracy gain. The compact no-skip variant stayed close (−0.77 percentage points) while using about 14 times fewer trainable parameters and adapting about 2.7 times faster, so it may serve as a lighter option. The residual-skip variant performed clearly worse. Source pretraining and the extra layer3 branch were statistically indistinguishable from the original Hyper-Sym. Details and intervals are in E12–E15 of [`experiments.md`](experiments.md).
+
+A further kernel diagnostic showed a large gap: substituting a support example's kernel from the same class increased pair accuracy by 4.96 percentage points, while a kernel from another class reduced accuracy close to chance. This diagnostic uses the query label only to select a kernel and is not a deployable method. Giving the generator a compact 2×2 spatial map of layer4 alongside the GAP vector did not change accuracy. Together these results point to support-to-query kernel transfer as a promising area to improve. See E16–E17 of [`experiments.md`](experiments.md).
+
+### Standard classification evaluation on ResNet-18, K=10
+
+A new six-fold LOOCV was run to compare methods using standard query
+classification accuracy: five seeds, 50 classes, 10 support and 10 query
+images per class. Every selected target class has at least 25 images. All
+methods in a fold use the same frozen source-trained ResNet-18 checkpoint and
+identical support/query examples. Their feature insertion points follow their
+architectures: final pooled GAP for ProtoNet/Linear/Cosine/RelationNet, layer4
+for Hyper-Sym, layer3 for RelationGCN and the VPG port, and multiple ResNet
+stages for TSA.
+
+**Top-1 accuracy (mean over six domains; seed-level 95% CI):**
+
+| Method | Mean | 95% CI |
+|---|---:|---:|
+| ResNet-18 baseline | 31.02% | 30.26–31.78% |
+| ProtoNet | 47.25% | 47.00–47.50% |
+| Linear | 47.59% | 46.83–48.35% |
+| Cosine classifier | 50.69% | 50.03–51.34% |
+| RelationNet | 45.57% | 44.91–46.23% |
+| RelationGCN depthwise | 39.00% | 37.72–40.28% |
+| RelationGCN dense | 43.49% | 42.64–44.35% |
+| Hyper-Sym | 44.11% | 42.68–45.53% |
+| VPG ResNet-L3 (port) | 32.23% | 30.78–33.68% |
+| **TSA ResNet-18** | **62.13%** | **61.51–62.75%** |
+
+**Pair accuracy — cosine between class-score vectors (secondary metric):**
+
+| Method | Mean | 95% CI |
+|---|---:|---:|
+| ResNet-18 baseline | 70.70% | 70.18–71.21% |
+| ProtoNet | 79.66% | 79.03–80.28% |
+| Linear | 82.30% | 81.96–82.64% |
+| Cosine classifier | 83.93% | 83.45–84.41% |
+| RelationNet | 76.97% | 76.07–77.88% |
+| RelationGCN depthwise | 81.19% | 80.15–82.23% |
+| RelationGCN dense | 85.30% | 84.90–85.71% |
+| Hyper-Sym | 83.55% | 82.73–84.36% |
+| VPG ResNet-L3 (port) | 64.50% | 63.63–65.37% |
+| **TSA ResNet-18** | **89.62%** | **88.82–90.41%** |
+
+TSA exceeds Hyper-Sym by 18.03 percentage points in top-1 (paired 95% CI
+16.55–19.50) and 6.07 points in class-score pair accuracy (4.87–7.27). Dense
+RelationGCN exceeds its depthwise variant by 4.49 points in top-1 (2.81–6.18),
+but averages 184.8 s and 4,144 MB versus 110.3 s and 1,302 MB. Hyper-Sym and
+dense RelationGCN are not distinguishable in top-1 with five seeds: Hyper-Sym
+is +0.61 points (−1.45 to +2.67).
+
+The full E29 evaluation takes 43.67 s for Hyper-Sym and 10.86 s for TSA per
+episode. Hyper-Sym's 34.90 s evaluation includes classification of all 500
+queries against all 500 support images plus direct pair evaluation. TSA's
+0.265 s includes prototype construction and query prediction. A comparison
+of single-pair latency requires identical inputs and timing boundaries.
+At K=10 in E8, the full method time was 8.82 s for Hyper-Sym and 10.94 s
+for TSA, with Hyper-Sym scoring only 500 sampled query pairs.
+Zero training time for
+the baseline, ProtoNet, and VPG is expected because these methods do not
+optimize support parameters.
+
+The previous Cars manifest included a class with 24 images and therefore did
+not satisfy the ≥25-image rule. E29 uses newly sampled eligible classes and
+queries, so its values cannot be treated as paired differences from earlier
+LOOCV CSVs. Pair accuracy in these tables is standardized using class-score
+cosine; Hyper-Sym's direct pair accuracy (86.40%) is recorded separately and is
+not mixed into that comparison. Per-domain results, configuration, and artifacts
+are documented in [E29](experiments.md#e29-общая-классификационная-оценка-адаптеров-на-loocv-k10-классы-25).
+
 ## 6. Separate branch: fine-tuning the encoder plus methods, K=10
 
 An additional LOOCV run used `--finetune`. For each fold and seed, `layer4` and the embedding head were unfrozen; training ran for up to 15 epochs with early stopping, and 20% of support images per class were reserved for internal validation. The listed head/adaptation was applied afterward. This protocol differs from the frozen-encoder main table and should not be mixed with it.
@@ -130,6 +231,8 @@ The full table is saved in `results/final_relationgcn_full_k10.csv`. It can be r
 
 ## 8. Result files and reproduction
 
+The run-by-run register, including artifacts removed during cleanup and uncertainty about historical sweeps, is maintained in [`experiments.md`](experiments.md).
+
 Final tables and fold-level metrics, including standard deviations, time, and peak memory:
 
 - `results/final_loocv_k5.csv`
@@ -168,3 +271,37 @@ The tables now agree on fold count, K, query-set size, and number of seeds; Prot
 3. Evaluation uses a fixed subset of 50 target classes per dataset. NABirds therefore uses only part of the available classes.
 4. RelationGCN is our task-adapted architecture, not an exact paper reproduction; results from the earlier implementation must not be directly compared.
 5. Baseline caches contain weights without full provenance. The strictest replication requires retraining the encoders.
+
+### External benchmarks: measurement status
+
+Data and local DINOv2/ResNet18 weights are prepared for BSCD-FSL and Meta Omnium. At the owner's request, Meta Omnium is paused after two complete source seeds; 112 rows and the episode manifest are retained in [`results/meta_omnium_classification.csv`](results/meta_omnium_classification.csv) and its sidecars. Preliminary macro top-1 over four OOD targets: at 5-shot, DINOv2 ProtoNet/VPG score 95%, cosine classifier 83%, Hyper-Sym 76%, and baseline 75%; at variable 1–5-shot, they score 92%, 92%, 77%, 72%, and 71%, respectively. These are early results from two of five seeds. Hyper-Sym trails frozen DINO by about 18.8 points at 5-shot and 20.3 points in variable-shot, but this does not establish that it has failed as an architecture overall: this conclusion applies to classification transfer here, while the project's earlier strong results came from a different pair-matching protocol. Resume with `--resume`; the full BSCD-FSL run across four target domains and 5/20/50-shot settings is queued after Meta Omnium. The runners independently sample episodes from class folders rather than use official episode/task manifests, so these are independent re-evaluations, not official benchmark scores. CropDiseases uses a stratified 43,456-image PlantVillage sample; Hyper-Sym adaptation at 50-shot caps positive support pairs at 250 per class. See X5 in [`experiments.md`](experiments.md) and [`benchmark_protocols.md`](benchmark_protocols.md) for details.
+
+Even after the data are prepared, the current runners sample independent episodes from class-folder data; they do not load the official episode/task manifests. Their results must therefore be labelled as independent re-evaluations. Official BSCD-FSL requires its shared 600 episodes and supplied evaluator; Meta Omnium uses its own tasks and ID/OOD split protocol. See [`benchmark_protocols.md`](benchmark_protocols.md).
+
+## 10. Related works
+
+### Conditional generation of convolutional filters
+
+- **Dynamic Filter Networks** — De Brabandere et al. introduce filters generated dynamically as a function of the input. This is the foundational idea closest to Hyper, where features from a reference image determine convolution kernels for processing the second image: [NeurIPS 2016 paper](https://papers.neurips.cc/paper_files/paper/2016/file/8bf1211fd4b7b94528899de0a43b9fb3-Paper.pdf).
+- **HyperNetworks** — Ha, Dai, and Le describe one neural network generating parameters for another. This is a general source for hypernetworks, not a description of this project's specific architecture: [ICLR 2017 paper](https://openreview.net/pdf?id=rkpACe1lx).
+- **Learning Instance and Task-Aware Dynamic Kernels for Few-Shot Learning** — Ma et al. use generated dynamic kernels in few-shot tasks. It is a close problem-level example, but their model forms instance- and task-aware kernels and differs from the Hyper variant used here: [arXiv:2112.03494](https://arxiv.org/abs/2112.03494).
+
+### Pair comparison and few-shot learning
+
+- **Learning to Compare: Relation Network for Few-Shot Learning** — Sung et al. train a deep function to compare example pairs. This is the source associated with the RelationNet baseline in the experiment tables; it is not an exact source for Hyper or RelationGCN: [CVPR 2018](https://openaccess.thecvf.com/content_cvpr_2018/html/Sung_Learning_to_Compare_CVPR_2018_paper.html).
+- **Prototypical Networks for Few-shot Learning** — Snell, Swersky, and Zemel define the prototype baseline, representing each class by the center of its support examples in feature space: [NeurIPS 2017](https://proceedings.neurips.cc/paper_files/paper/2017/hash/cb8da6767461f2812ae4290eac7cbc42-Abstract.html).
+- **Few-Shot Learning with Graph Neural Networks** — Garcia and Bruna formulate few-shot inference as message passing over a support/query graph. This is relevant graph-based context, although the current RelationGCN adaptation does not build such a graph: [ICLR 2018](https://openreview.net/pdf?id=BJj6qGbRW).
+
+### RelationGCN and adaptation scope
+
+- **Few Shot Object Detection for SAR Images via Feature Enhancement and Dynamic Relationship Modeling** — Chen et al. introduce RelationGCN for few-shot detection in SAR images, combining support attention, support-guided query feature enhancement, and a graph-based relationship module. In this project, RelationGCN names an adaptation of that line of ideas for pairwise similarity on natural images. The current code uses local depthwise kernels and symmetric cosine comparison, rather than Faster R-CNN and the original graph module; it is therefore not a reproduction of the paper: [Remote Sensing, 2022, 14(15), 3669](https://www.mdpi.com/2072-4292/14/15/3669), [DOI: 10.3390/rs14153669](https://doi.org/10.3390/rs14153669).
+- The RelationGCN paper cites **Semi-Supervised Classification with Graph Convolutional Networks** by Kipf and Welling for its base graph operator: [arXiv:1609.02907](https://arxiv.org/abs/1609.02907). That graph operator is not directly implemented in the current depthwise adapter.
+
+### Encoder and datasets
+
+- ResNet18 is based on **Deep Residual Learning for Image Recognition** by He et al., CVPR 2016: [CVF Open Access](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html).
+- Datasets: [CUB-200-2011](https://authors.library.caltech.edu/records/cvm3y-5hh21/files/CUB_200_2011.pdf) (Wah et al., 2011); [Stanford Cars](https://www.cs.princeton.edu/~jiadeng/paper/KrauseStarkDengFei-Fei_3DRR13.pdf) (Krause et al., 2013); [Stanford Dogs](https://people.csail.mit.edu/khosla/papers/fgvc2011.pdf) (Khosla et al., 2011); [Oxford Flowers 102](https://www.robots.ox.ac.uk/~vgg/publications/2008/Nilsback08/nilsback08.pdf) (Nilsback & Zisserman, 2008); [NABirds](https://openaccess.thecvf.com/content_cvpr_2015/html/Horn_Building_a_Bird_2015_CVPR_paper.html) (Van Horn et al., CVPR 2015); [FGVC-Aircraft](https://arxiv.org/abs/1306.5151) (Maji et al., 2013).
+
+These citations identify related ideas and the sources of baseline methods. They do not imply that the project variants exactly reproduce the original architectures or protocols.
+
+**Proto-Routed Hyper-Sym (PR-Hyper)** selects the nearest support class prototype for the first image. The kernel generated from that class’s first support example is applied to the second image, and the two comparison directions are averaged. In E18, using the same episodes as E11, PR-Hyper achieved mean pair accuracy 0.8173 (seed-level 95% CI 0.8049–0.8297), below Hyper-Sym (0.8680) but above the prototype-ranking control (0.7045). Top-1 was also recorded in E18: 0.3681 for PR-Hyper, 0.4615 for Hyper-Sym, and 0.4049 for the prototype router. E29 later evaluated the main methods using top-1 on newly sampled eligible splits but did not include PR-Hyper, so these values cannot be compared as paired differences. E18 does not support an improvement from the hybrid. See [experiments.md](experiments.md#e18-proto-routed-hyper-sym) for domain-level results and protocol. Related methods include [ProtoNet](https://arxiv.org/abs/1703.05175), [instance- and task-aware dynamic kernels](https://arxiv.org/abs/2112.03494), and [support-generated kernels for segmentation in DPCN](https://openaccess.thecvf.com/content/CVPR2022/html/Liu_Dynamic_Prototype_Convolution_Network_for_Few-Shot_Semantic_Segmentation_CVPR_2022_paper.html).

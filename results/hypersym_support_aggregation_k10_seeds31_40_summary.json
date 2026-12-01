@@ -1,0 +1,112 @@
+{
+  "seeds": [
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40
+  ],
+  "domains": [
+    "aircraft",
+    "cars",
+    "cub",
+    "dogs",
+    "flowers",
+    "nabirds"
+  ],
+  "n_episodes": 60,
+  "aggregation": "mean over all 10 supports vs mean of the top 3 pair scores",
+  "metrics": {
+    "accuracy_at_1": {
+      "mean_all_support": {
+        "mean": 0.4561666652560234,
+        "ci95_low": 0.44828189886438224,
+        "ci95_high": 0.46405143164766455
+      },
+      "top_3_support_mean": {
+        "mean": 0.4494666650891304,
+        "ci95_low": 0.4401855901815955,
+        "ci95_high": 0.45874773999666535
+      },
+      "paired_topk_minus_mean_pp": -0.6700000166893005,
+      "paired_delta_ci95_low_pp": -1.3027303085954518,
+      "paired_delta_ci95_high_pp": -0.0372697247831494
+    },
+    "pair_accuracy": {
+      "mean_all_support": {
+        "mean": 0.8426703989505768,
+        "ci95_low": 0.8328335283475636,
+        "ci95_high": 0.85250726955359
+      },
+      "top_3_support_mean": {
+        "mean": 0.8364650656779608,
+        "ci95_low": 0.8263645800242648,
+        "ci95_high": 0.8465655513316567
+      },
+      "paired_topk_minus_mean_pp": -0.6205333272616065,
+      "paired_delta_ci95_low_pp": -0.7658237629259883,
+      "paired_delta_ci95_high_pp": -0.47524289159722466
+    }
+  },
+  "per_fold": [
+    {
+      "holdout": "aircraft",
+      "accuracy_at_1_mean_topk_minus_mean_pp": -1.2000003457069397,
+      "accuracy_at_1_delta_ci95_low_pp": -2.5008226788022587,
+      "accuracy_at_1_delta_ci95_high_pp": 0.10082198738837911,
+      "pair_accuracy_mean_topk_minus_mean_pp": -1.2939202785491943,
+      "pair_accuracy_delta_ci95_low_pp": -1.5349998759293653,
+      "pair_accuracy_delta_ci95_high_pp": -1.0528406811690232
+    },
+    {
+      "holdout": "cars",
+      "accuracy_at_1_mean_topk_minus_mean_pp": -0.1600000262260437,
+      "accuracy_at_1_delta_ci95_low_pp": -1.2739580205505392,
+      "accuracy_at_1_delta_ci95_high_pp": 0.953957968098452,
+      "pair_accuracy_mean_topk_minus_mean_pp": -0.4217600822448731,
+      "pair_accuracy_delta_ci95_low_pp": -0.686063906338698,
+      "pair_accuracy_delta_ci95_high_pp": -0.1574562581510482
+    },
+    {
+      "holdout": "cub",
+      "accuracy_at_1_mean_topk_minus_mean_pp": -0.9999996423721313,
+      "accuracy_at_1_delta_ci95_low_pp": -1.9958056666708863,
+      "accuracy_at_1_delta_ci95_high_pp": -0.004193618073376239,
+      "pair_accuracy_mean_topk_minus_mean_pp": -0.5739188194274902,
+      "pair_accuracy_delta_ci95_low_pp": -0.9140612230550996,
+      "pair_accuracy_delta_ci95_high_pp": -0.23377641579988098
+    },
+    {
+      "holdout": "dogs",
+      "accuracy_at_1_mean_topk_minus_mean_pp": -1.380000114440918,
+      "accuracy_at_1_delta_ci95_low_pp": -2.798660232849495,
+      "accuracy_at_1_delta_ci95_high_pp": 0.03866000396765927,
+      "pair_accuracy_mean_topk_minus_mean_pp": -0.638241171836853,
+      "pair_accuracy_delta_ci95_low_pp": -0.8830930749048184,
+      "pair_accuracy_delta_ci95_high_pp": -0.39338926876888775
+    },
+    {
+      "holdout": "flowers",
+      "accuracy_at_1_mean_topk_minus_mean_pp": 0.8999991416931151,
+      "accuracy_at_1_delta_ci95_low_pp": -0.2588881513644623,
+      "accuracy_at_1_delta_ci95_high_pp": 2.0588864347506926,
+      "pair_accuracy_mean_topk_minus_mean_pp": -0.25775909423828125,
+      "pair_accuracy_delta_ci95_low_pp": -0.4024633040068592,
+      "pair_accuracy_delta_ci95_high_pp": -0.11305488446970331
+    },
+    {
+      "holdout": "nabirds",
+      "accuracy_at_1_mean_topk_minus_mean_pp": -1.1799991130828857,
+      "accuracy_at_1_delta_ci95_low_pp": -2.5092722056413623,
+      "accuracy_at_1_delta_ci95_high_pp": 0.14927397947559085,
+      "pair_accuracy_mean_topk_minus_mean_pp": -0.5376005172729492,
+      "pair_accuracy_delta_ci95_low_pp": -0.930442645935986,
+      "pair_accuracy_delta_ci95_high_pp": -0.14475838860991225
+    }
+  ]
+}

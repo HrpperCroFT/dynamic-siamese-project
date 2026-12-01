@@ -70,6 +70,10 @@ ARCH_NAMES = {
     "hyper-pure":  ("hyper-pure", "generated"),
     "hyper-multi": ("hyper-multi", "generated"),
     "hyper-hybrid": ("hyper-hybrid", "generated"),
+    # RDC is an episodic transductive baseline and is supported by LOOCV.
+    # Use --experiments loocv when selecting it via --custom-arches.
+    "rdc":          ("rdc", "baseline"),
+    "rdc-ft-head":  ("rdc-ft-head", "baseline"),
 }
 
 
