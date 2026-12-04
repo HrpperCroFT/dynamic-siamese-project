@@ -67,7 +67,9 @@ The six domains are Danish Fungi, Textures-ALOT, WHOI Plankton, Stanford Dogs, R
 | VPG-L4 | 75.61 / 82.71 | 83.32 / 87.18 | 85.98 / 88.17 | 86.82 / 88.51 |
 | ProtoNet | 74.78 / 82.11 | 81.99 / 86.46 | 84.48 / 87.11 | 84.98 / 87.38 |
 | VPG-L3 | 71.32 / 79.30 | 75.97 / 80.29 | 79.41 / 81.68 | 80.67 / 82.13 |
-| Siamese baseline | 70.59 / 78.10 | — | — | — |
+| Siamese baseline¹ | 70.59 / 78.10 | — | — | — |
+
+¹ The Siamese baseline was evaluated on both E36 domains at all three K values. It scored **73.19 / 78.91** at K=10 and **74.67 / 79.51** at K=20. The dashes mark the six-domain run, which did not include this method. [E36 summary](results/meta_album_micro_support_with_vpg_layers_summary.csv)
 
 On six domains Hyper-Sym ranks second on accuracy@1 at K=20 and K=30, and second on pair accuracy at all three K values. The accuracy@1 gaps to TSA are 2.60 / 1.83 / 1.98 points. From K=10 to K=20 the gap narrows by an estimated 0.77 points (paired 95% CI [−1.26, 2.81]). On pair accuracy the same transition narrows the gap by 1.03 points [0.23, 1.83]. E39 is evaluating ten queries and five source seeds. [Six-domain results with CIs](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv) · [Two-domain results with CIs](results/meta_album_micro_support_with_vpg_layers_summary.csv)
 
