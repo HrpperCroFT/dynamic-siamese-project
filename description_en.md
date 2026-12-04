@@ -10,7 +10,13 @@ Hyper scores one direction. Hyper-Sym computes `cos(e(a), e(b)) + α · (h(a→b
 
 The generator, dynamic head and `α` adapt on labeled support pairs. Positive pairs contain images from the same class and negative pairs contain images from different classes. The main runs use ten epochs of AdamW at a constant learning rate of 0.0003. The number of updates per epoch grows with K. External runs cap positive pairs at 250 per class. Queries are evaluated after adaptation.
 
-**Accuracy@1** is primary. **Pair accuracy** measures how often a same-class pair has higher class-profile similarity than a different-class pair. Direct pair ranking with Hyper-Sym's Siamese head is reported separately. Within each protocol, methods share the source checkpoint and evaluation episodes. Tables report means and 95% Student's t confidence intervals in square brackets, in percent. Domains are averaged within each seed for the overall intervals.
+## Metrics and evaluation references
+
+The primary metric is **accuracy@1**, the fraction of query images for which the highest-scoring class is correct. The Meta Omnium paper specifies top-1 accuracy in its *Evaluation Metrics* section. The Meta-Album paper and the TSA supplement compare few-shot methods using mean accuracy with 95% confidence intervals. [Meta Omnium, Section 3.4](https://openaccess.thecvf.com/content/CVPR2023/papers/Bohdal_Meta_Omnium_A_Benchmark_for_General-Purpose_Learning-to-Learn_CVPR_2023_paper.pdf) · [Meta-Album, Section 3.2 and Figure 2](https://meta-album.github.io/paper/Meta-Album.pdf#page=8) · [TSA supplement, Section 1](https://openaccess.thecvf.com/content/CVPR2022/supplemental/Li_Cross-Domain_Few-Shot_Learning_CVPR_2022_supplemental.pdf#page=1)
+
+**How this project computes intervals.** The TSA supplement estimates the mean across 600 episodes per dataset. The Meta-Album paper computes intervals across all test episodes from three runs. Our 95% Student's t intervals use one mean per seed: episodes are averaged within each domain, and domains are then weighted equally. For a method comparison, we first compute the difference on matched episodes within each seed, then compute the paired interval across seed-level differences. The tables show means with interval bounds in square brackets, in percent. [Project protocols](benchmark_protocols.md) · [External benchmark summarizer](scripts/analysis/summarize_benchmark_csv.py)
+
+**Pair accuracy** is a secondary diagnostic. It measures how often a same-class pair has higher class-profile similarity than a different-class pair. Direct ranking with Hyper-Sym's Siamese head is reported separately. Within each protocol, methods share the source checkpoint and evaluation episodes.
 
 ## LOOCV
 
