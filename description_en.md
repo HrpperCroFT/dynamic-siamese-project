@@ -89,6 +89,31 @@ The change varies across domains. From K=10 to K=30 the mean accuracy@1 gap on S
 
 **The pair-ranking gap to TSA narrows from K=10 to K=20.** The reduction is 1.03 points [0.23, 1.83]. For accuracy@1 the estimated reduction is 0.77 points [−1.26, 2.81]. At K=30 both models become more accurate, while the mean gap to TSA stops narrowing. Larger support improves Hyper-Sym, and whether it can close the accuracy@1 gap remains open.
 
+## Inference time and episode cost
+
+Measurements are from an RTX 4070 SUPER. Cells show seconds per episode as mean [95% CI across seeds]. LOOCV scores 500 queries at K=10 and records a separate interval after adaptation. Feature preparation depends on the method and cache state. For Hyper-Sym this interval also includes pair metrics and predates the E37 optimization. The external CSVs record the full time spent in each method, including support adaptation and metric computation. Those results have separate columns.
+
+| Method | LOOCV post-adaptation evaluation | LOOCV full method time | Meta Omnium K=5 full method time | Meta-Album Micro K=20 full method time |
+|---|---:|---:|---:|---:|
+| TSA | 0.265 [0.264–0.265] | 10.86 [10.83–10.89] | 0.681 [0.674–0.688] | 2.32 [2.30–2.34] |
+| Hyper-Sym | 34.84 [34.82–34.87] | 52.53 [52.46–52.60] | 1.21 [1.21–1.22] | 7.72 [7.71–7.72] |
+| VPG-L3 | 1.75 [1.73–1.77] | 1.75 [1.73–1.77] | 0.015 [0.015–0.015] | 0.050 [0.050–0.051] |
+| VPG-L4 | 1.81 [1.76–1.86] | 1.82 [1.76–1.87] | 0.017 [0.017–0.017] | 0.017 [0.017–0.018] |
+| ProtoNet | 0.010 [0.007–0.014] | 0.013 [0.009–0.016] | 0.002 [0.002–0.002] | 0.036 [0.035–0.037] |
+| Linear classifier | 0.00008 [0.00007–0.00009] | 0.024 [0.020–0.028] | 0.008 [0.008–0.008] | — |
+| Cosine classifier | 0.00021 [0.00018–0.00024] | 0.032 [0.030–0.034] | 0.011 [0.011–0.011] | — |
+| Siamese baseline | 0.463 [0.430–0.496] | 0.465 [0.432–0.499] | 0.017 [0.017–0.017] | — |
+| RelationNet | 0.024 [0.022–0.026] | 0.917 [0.900–0.934] | — | — |
+| RelationGCN dense | 63.14 [62.97–63.31] | 184.81 [184.56–185.07] | — | — |
+| RelationGCN depthwise | 80.59 [80.55–80.64] | 110.33 [110.28–110.38] | — | — |
+| Prototype router¹ | — | 0.469 [0.428–0.511] | — | — |
+| Proto-Routed Hyper-Sym¹ | — | 19.70 [19.59–19.80] | — | — |
+| Class-kernel Hyper-Sym¹ | — | 21.30 [21.19–21.42] | — | — |
+
+¹ Separate E18–E19 runs. These runs did not record an inference-phase measurement. A dash in an external benchmark column marks a method absent from that run.
+
+Hyper-Sym is faster than both RelationGCN variants in the measured LOOCV evaluation phase. TSA and the simpler classifiers are faster than Hyper-Sym. At K=20 on Meta-Album Micro, the full Hyper-Sym episode also takes longer than TSA. The separate measurement of optimized inference on cached features appears below. [LOOCV](results/loocv_resnet18_k10_classification_25plus_with_vpg_layers.csv) · [Meta Omnium](results/meta_omnium_final_with_vpg_layers.csv) · [Meta-Album Micro](results/meta_album_micro_six_domains_with_vpg_layers.csv)
+
 ## Hyper-Sym checks and limitations
 
 Experiments covered alpha initialization, pooling, learning-rate schedules, epoch count, layer choices, added convolutions, prototype routing, auxiliary classification loss and score aggregation. A scale of 0.75 gained 0.21 [0.07–0.35] accuracy points on new seeds. Stride 2 accelerated the layer3 variant. Extending layer4 to 25 epochs gained 0.09 points [−1.26, 1.45] and lowered direct pair accuracy. The main configuration retains layer4 for generation and application, ten epochs and scale 1. [Experiment log](experiments.md)
