@@ -6,6 +6,7 @@ import random
 import statistics
 import sys
 import time
+from contextlib import nullcontext
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,7 +27,7 @@ from dynamic_siamese.layer3_methods import (
     extract_layer3, tsa_resnet18_classification_logits,
 )
 from dynamic_siamese.networks import FrozenEpisodeFeatures, ResNetTower
-from dynamic_siamese.profiler import PhaseTimer, Timer, get_stats, record
+from dynamic_siamese.profiler import PhaseTimer, Timer, get_stats, record, reset_stats
 
 EVAL_TRANSFORM = cv.eval_tf()
 
@@ -755,7 +756,8 @@ def _make_args(ns, seed):
 
 
 def _evaluate_arch(arch, ckpt, supports, queries, args, seed,
-                   base_model, feature_cache, baseline_init_rng, include_direct_pair=False):
+                   base_model, feature_cache, baseline_init_rng, include_direct_pair=False,
+                   profile_runtime=False):
     cv.set_seed(seed)
     evaluation_timer = PhaseTimer(args.device)
     evaluation_timer.__enter__()
@@ -815,10 +817,13 @@ def _evaluate_arch(arch, ckpt, supports, queries, args, seed,
     elif arch == "hyper-sym":
         model = cv.build_from_baseline("hyper-sym", ckpt, args)
         model = cv.adapt_model(model, supports, args, "hyper-sym", feature_cache=feature_cache)
-        logits, labels, _ = _hyper_pair_scores_to_class_logits(
-            model, supports, queries, args.device, feature_cache=feature_cache,
-            pair_batch_size=getattr(args, "hyper_pair_batch_size", 0),
-            kernel_bank_size=getattr(args, "hyper_kernel_bank_size", 0))
+        with (PhaseTimer(args.device) if profile_runtime else nullcontext()) as infer_timer:
+            logits, labels, _ = _hyper_pair_scores_to_class_logits(
+                model, supports, queries, args.device, feature_cache=feature_cache,
+                pair_batch_size=getattr(args, "hyper_pair_batch_size", 0),
+                kernel_bank_size=getattr(args, "hyper_kernel_bank_size", 0))
+        if infer_timer is not None:
+            record("infer_time_s", infer_timer.time_s)
     elif arch in BASELINE_ARCHS or arch == "baseline":
         model = cv._build_baseline_with_embed(ckpt, args).eval()
         if arch == "protonet":
@@ -897,6 +902,8 @@ def _parse_args(benchmark):
                         help="Reference kernels per batched inference call; 0 uses pair batching")
     parser.add_argument("--direct-hyper-pair", action="store_true",
                         help="Also report direct image-pair ranking for Hyper-Sym")
+    parser.add_argument("--profile-runtime", action="store_true",
+                        help="Isolate method caches and record phase times and peak CUDA memory")
     parser.add_argument(
         "--max-adapt-pos-pairs-per-class", type=int, default=250,
         help=("cap positive support pairs per class while adapting pairwise "
@@ -1058,10 +1065,17 @@ def run(benchmark):
         run_config["target_image_cache"] = ns.target_image_cache
     if ns.direct_hyper_pair:
         run_config["direct_hyper_pair"] = True
+    if ns.profile_runtime:
+        if torch.device(ns.device).type != "cuda":
+            raise ValueError("Runtime and CUDA memory profiling requires a CUDA device")
+        run_config["profile_runtime"] = True
     if nested_max is not None:
         run_config["nested_support_max"] = nested_max
     field = CSV_FIELDS + (["direct_pair_accuracy_mean", "direct_pair_accuracy_ci95"]
                           if ns.direct_hyper_pair else [])
+    if ns.profile_runtime:
+        field += ["adapt_time_s_mean", "inference_time_s_mean",
+                  "peak_allocated_mib", "peak_reserved_mib"]
     config_path = output.with_suffix(output.suffix + ".config.json")
     completed_blocks = set()
     if ns.resume:
@@ -1461,14 +1475,36 @@ def run(benchmark):
                                 cv.SiameseBaseline(embedding_dim=128, pretrained=False)
                                 baseline_init_states[episode_seed] = torch.get_rng_state()
                         for arch in arches:
+                            method_cache = feature_cache
+                            if ns.profile_runtime:
+                                reset_stats()
+                                torch.cuda.synchronize(args.device)
+                                torch.cuda.empty_cache()
+                                torch.cuda.reset_peak_memory_stats(args.device)
+                                method_level = VPG_RESNET_LEVELS.get(arch)
+                                if arch == "hyper-sym":
+                                    method_level = ns.feature_level
+                                elif arch in {"relationgcn", "relationgcn-full"}:
+                                    method_level = ns.relationgcn_feature_level
+                                method_cache = FrozenEpisodeFeatures(
+                                    base_model.tower, args.device, images,
+                                    levels=(method_level,) if method_level else ())
                             started = time.perf_counter()
                             values = _evaluate_arch(
                                 arch, ckpt, supports, queries, args, episode_seed,
-                                base_model, feature_cache, baseline_init_states.get(episode_seed),
-                                include_direct_pair=ns.direct_hyper_pair)
+                                base_model, method_cache, baseline_init_states.get(episode_seed),
+                                include_direct_pair=ns.direct_hyper_pair,
+                                profile_runtime=ns.profile_runtime)
+                            if ns.profile_runtime:
+                                torch.cuda.synchronize(args.device)
+                                stats = get_stats()
+                                values += (stats["train_time_s"], stats["infer_time_s"],
+                                           torch.cuda.max_memory_allocated(args.device) / 2**20,
+                                           torch.cuda.max_memory_reserved(args.device) / 2**20)
                             scores_by_arch[arch].append(tuple(
                                 float(value) if value is not None else None for value in values))
                             times_by_arch[arch].append(time.perf_counter() - started)
+                            del method_cache
                         if (episode_id + 1) % 20 == 0:
                             print("  {} shots={} seed={} episode={}/{}".format(
                                 target_name, shot_setting, seed, episode_id + 1,
@@ -1515,6 +1551,11 @@ def run(benchmark):
                             direct = [v[2] for v in vals]
                             row["direct_pair_accuracy_mean"] = statistics.mean(direct)
                             row["direct_pair_accuracy_ci95"] = _ci95(direct)
+                        if ns.profile_runtime:
+                            row["adapt_time_s_mean"] = statistics.mean(v[-4] for v in vals)
+                            row["inference_time_s_mean"] = statistics.mean(v[-3] for v in vals)
+                            row["peak_allocated_mib"] = max(v[-2] for v in vals)
+                            row["peak_reserved_mib"] = max(v[-1] for v in vals)
                         writer.writerow(row)
                     stream.flush()
                     partial_progress["blocks"].pop(progress_key, None)

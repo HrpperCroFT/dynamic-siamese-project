@@ -490,7 +490,7 @@ def _support_ce_backward(model, pooled, maps, query, refs, target, device,
 
 def adapt_model(model, supports, args, arch, feature_cache=None,
                 evaluation_epochs=(), on_epoch=None):
-    from dynamic_siamese.profiler import PhaseTimer, Timer, record
+    from dynamic_siamese.profiler import PhaseTimer, record
 
     for p in model.parameters():
         p.requires_grad = False
@@ -556,7 +556,7 @@ def adapt_model(model, supports, args, arch, feature_cache=None,
         support_indices = {id(image): i for i, image in enumerate(support_images)}
         final_epoch_bce = None
         evaluation_time = 0.0
-        with Timer(args.device) as train_timer:
+        with PhaseTimer(args.device) as train_timer:
             pos_pairs = []
             for images in supports.values():
                 class_pairs = list(itertools.combinations(
@@ -668,7 +668,7 @@ def adapt_model(model, supports, args, arch, feature_cache=None,
     all_pairs = ([(a, b, 1.0) for a, b in pos_pairs]
                  + [(a, b, 0.0) for a, b in neg_pairs])
 
-    with Timer(args.device) as train_timer:
+    with PhaseTimer(args.device) as train_timer:
         for epoch in range(1, args.adapt_epochs + 1):
             random.shuffle(all_pairs)
             for b in [all_pairs[i:i + args.batch_size]

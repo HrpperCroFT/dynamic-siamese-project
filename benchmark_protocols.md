@@ -164,6 +164,26 @@ The pilot uses one episode per domain and K and one source seed. The full
 run uses 2,700 episodes and resumes with the same options. The output prefix
 is `results/meta_album_micro_six_domains`.
 
+### Dedicated runtime and memory measurement
+
+Run [the profiling launcher](scripts/run_meta_album_runtime.ps1) after E39
+with exclusive use of the GPU. It profiles the eleven main methods on
+Danish Fungi and Textures-ALOT with K=10/20/30, ten queries per class,
+four matched episodes per domain and K, and source seed 1. Hyper-Sym
+uses the optimized kernel bank. Each method starts with its own empty
+feature cache and a cleared CUDA allocator cache. Phase times follow
+method boundaries: TSA evaluation includes its adapted encoder pass,
+while a frozen method can reuse features already extracted during its
+support setup. Report full method time alongside both phases.
+
+The CSV `results/meta_album_micro_runtime.csv` includes the maximum
+PyTorch CUDA allocated and reserved memory over the sampled episodes
+in MiB. These process-level counters include resident model weights
+and cached tensors. Windows shared GPU memory has a separate counter.
+The benchmark runs the same classification and common pair metric for
+all methods. The sample describes runtime on this hardware and these
+episodes. It uses one source seed.
+
 ## Methods and published comparison points
 
 ### BSCD-FSL: source-trained track

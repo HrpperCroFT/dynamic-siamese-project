@@ -13,7 +13,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .profiler import Timer, record
+from .profiler import PhaseTimer, Timer, record
 
 
 def _pair_rank(vectors_by_class, seed=0, pairs_per_class=5):
@@ -184,7 +184,7 @@ def _tsa_resnet18_logits(tower, supports, queries, device, steps,
             features.append(tower.pool(x).flatten(1))
         return F.normalize(beta(torch.cat(features)), dim=-1)
 
-    with Timer(device) as train_timer:
+    with PhaseTimer(device) as train_timer:
         support_stem = stem_batches([image for c in classes for image in supports[c]])
         for _ in range(steps):
             features = transform(support_stem)
@@ -199,7 +199,7 @@ def _tsa_resnet18_logits(tower, supports, queries, device, steps,
             loss.backward()
             optimizer.step()
 
-    with Timer(device) as infer_timer, torch.no_grad():
+    with PhaseTimer(device) as infer_timer, torch.no_grad():
         features = transform(support_stem)
         prototypes = torch.stack([
             F.normalize(group.mean(0), dim=0) for group in features.split(support_counts)

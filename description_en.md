@@ -91,6 +91,8 @@ The change varies across domains. From K=10 to K=30 the mean accuracy@1 gap on S
 
 ## Inference time and episode cost
 
+The table below describes historical runs. A separate post-optimization comparison uses matched episodes and an independent feature cache for each method. It records adaptation and evaluation time and peak allocated and reserved CUDA memory per episode. [Profiling protocol and launcher](benchmark_protocols.md#dedicated-runtime-and-memory-measurement)
+
 Measurements are from an RTX 4070 SUPER. Cells show seconds per episode as mean [95% CI across seeds]. LOOCV scores 500 queries at K=10 and records a separate interval after adaptation. Feature preparation depends on the method and cache state. For Hyper-Sym this interval also includes pair metrics and predates the E37 optimization. The external CSVs record the full time spent in each method, including support adaptation and metric computation. Those results have separate columns.
 
 | Method | LOOCV post-adaptation evaluation | LOOCV full method time | Meta Omnium K=5 full method time | Meta-Album Micro K=20 full method time |

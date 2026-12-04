@@ -1206,3 +1206,16 @@ query использует согласованные seed 1–3. Для общ�
 
 Файл прогона и его контрольные точки используют префикс
 `results/meta_album_micro_six_domains_q10`. Результаты ещё считаются.
+
+### E40. Отдельный замер времени и CUDA-памяти
+
+После E39 измеряются 11 основных методов на одних и тех же 24 эпизодах
+Danish Fungi и Textures-ALOT. Используются K=10/20/30, десять query на
+класс и source seed 1. Hyper-Sym использует оптимизированный блок ядер.
+Кэш признаков создаётся заново для каждого метода. Записываются время
+адаптации, время оценки, полное время метода и пики allocated/reserved
+CUDA в МиБ. Пики охватывают весь эпизод, включая веса и кэш.
+
+[Скрипт замера](scripts/run_meta_album_runtime.ps1) ·
+[Протокол](benchmark_protocols.md#dedicated-runtime-and-memory-measurement).
+Выходной CSV — `results/meta_album_micro_runtime.csv`.
