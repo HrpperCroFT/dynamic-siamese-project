@@ -27,9 +27,14 @@ dist/
 /data/
 /runs/
 /outputs/
+/checkpoints/
+/experiment_plan.md
+/experiments_plan.md
 /results/log_*.txt
 /results/_tmp_*
 /results/smoke_*.csv
+/results/smoke_*.csv.*
+/results/*.progress.json
 /results/loocv.csv
 /results/loocv_finetune.csv
 /results/indomain_*.csv

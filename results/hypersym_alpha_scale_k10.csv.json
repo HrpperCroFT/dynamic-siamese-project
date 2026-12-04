@@ -1,0 +1,17 @@
+{
+  "source_logits": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\.worktrees\\project-pr\\results\\hypersym_head_logits_k10.pt",
+  "source_manifest": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\.worktrees\\project-pr\\results\\proto_routed_hyper_k10.csv.manifest.json",
+  "scales": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.25,
+    1.5,
+    2.0,
+    3.0
+  ],
+  "interpretation": "post-hoc diagnostic only; target query labels were used for evaluation, so this sweep must not be used to select a deployment scale",
+  "aggregation": "mean over six domains per seed, then mean and t-based 95% CI over five seeds"
+}

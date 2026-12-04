@@ -1,0 +1,19 @@
+{
+  "n_episodes": 30,
+  "n_queries": 15000,
+  "n_domains": 6,
+  "n_seeds": 5,
+  "cosine_top1": 0.30993333333333334,
+  "hypersym_top1": 0.464,
+  "delta_pp": 15.406666666666666,
+  "delta_ci95_low_pp": 14.473626877119706,
+  "delta_ci95_high_pp": 16.339706456213626,
+  "fixed_errors": 3278,
+  "introduced_errors": 967,
+  "net_fixed_errors": 2311,
+  "changed_decisions": 9525,
+  "changed_decisions_pct": 63.5,
+  "mean_alpha": 0.19516063779592513,
+  "saved_E18_top1": 0.4614666700363159,
+  "reconstruction_delta_pp": 0.253332996368407
+}

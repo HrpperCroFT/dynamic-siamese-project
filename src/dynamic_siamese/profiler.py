@@ -45,6 +45,30 @@ class Timer:
         self.time_s = time.perf_counter() - self.t0
         self._active = False
 
+
+class PhaseTimer:
+    """Measure a nested phase without resetting the episode peak-memory stats."""
+
+    def __init__(self, device=None):
+        if device is not None and not hasattr(device, "type"):
+            try:
+                device = torch.device(device)
+            except Exception:
+                device = None
+        self.device = device
+        self.time_s = 0.0
+
+    def __enter__(self):
+        if self.device is not None and self.device.type == "cuda":
+            torch.cuda.synchronize(self.device)
+        self.t0 = time.perf_counter()
+        return self
+
+    def __exit__(self, *args):
+        if self.device is not None and self.device.type == "cuda":
+            torch.cuda.synchronize(self.device)
+        self.time_s = time.perf_counter() - self.t0
+
 def cuda_empty(device):
     if device is None:
         return

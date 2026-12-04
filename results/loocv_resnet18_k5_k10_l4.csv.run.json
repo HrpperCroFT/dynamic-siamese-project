@@ -1,0 +1,92 @@
+{
+  "config_hash": "639ed45bd1d6c6de1c1715d02cecd9b2c2c1e08783bbf5ef54a766a99c790a81",
+  "config": {
+    "datasets": [
+      "cub",
+      "cars",
+      "dogs",
+      "flowers",
+      "nabirds",
+      "aircraft"
+    ],
+    "K": [
+      5,
+      10
+    ],
+    "M_per_class": 10,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "data_root": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\data",
+    "methods": [
+      "baseline-rn18",
+      "protonet-rn18",
+      "linear-rn18",
+      "cosclf-rn18",
+      "relationnet-rn18",
+      "relationgcn",
+      "relationgcn-full",
+      "hyper-sym",
+      "vpg-resnet-l3",
+      "tsa-resnet18"
+    ],
+    "balanced_source": [
+      50,
+      27
+    ],
+    "baseline_seed": 42,
+    "baseline_epochs": 12,
+    "baseline_lr": 0.0001,
+    "batch_size": 32,
+    "neg_same_domain_ratio": 0.5,
+    "adapt_epochs": 5,
+    "lr_side": 0.0003,
+    "relationnet": [
+      30,
+      0.001,
+      64
+    ],
+    "relationgcn": [
+      15,
+      0.001,
+      "l3"
+    ],
+    "relationgcn_full_kernels": 4,
+    "tsa": [
+      40,
+      0.5,
+      1.0
+    ],
+    "hyper_sym": [
+      2,
+      16,
+      "l4"
+    ],
+    "eval_classes": 50,
+    "device": "cuda",
+    "implementation_sha256": "2b86c7b7b180ab315d55a79eb11185db6846b4653b28c19bc774dc154e4b9fe7"
+  },
+  "methods": [
+    "baseline-rn18",
+    "protonet-rn18",
+    "linear-rn18",
+    "cosclf-rn18",
+    "relationnet-rn18",
+    "relationgcn",
+    "relationgcn-full",
+    "hyper-sym",
+    "vpg-resnet-l3",
+    "tsa-resnet18"
+  ],
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ]
+}

@@ -1,0 +1,365 @@
+{
+  "protocol": "per-episode scale selected on 2 held-out support examples/class; query labels used only for final evaluation",
+  "all_10_seeds": {
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "n_episodes": 60,
+    "metrics": {
+      "query_top1_selected": {
+        "mean": 0.4233999975025654,
+        "ci95_low": 0.4159117681522723,
+        "ci95_high": 0.4308882268528585
+      },
+      "query_top1_scale_0_5": {
+        "mean": 0.43019999985893564,
+        "ci95_low": 0.42480889053594745,
+        "ci95_high": 0.43559110918192384
+      },
+      "query_top1_scale_0_75": {
+        "mean": 0.4274666679402192,
+        "ci95_low": 0.4211176826750447,
+        "ci95_high": 0.4338156532053937
+      },
+      "query_top1_scale_1": {
+        "mean": 0.42270000105102856,
+        "ci95_low": 0.4164591569479871,
+        "ci95_high": 0.42894084515407005
+      },
+      "query_top1_scale_0": {
+        "mean": 0.30739999910195664,
+        "ci95_low": 0.30129905690808156,
+        "ci95_high": 0.3135009412958317
+      }
+    },
+    "paired_deltas_vs_fixed_scale_1": {
+      "query_top1_selected": {
+        "mean_pp": 0.06999964515368107,
+        "ci95_low_pp": -0.17792208157029632,
+        "ci95_high_pp": 0.31792137187765845
+      },
+      "query_top1_scale_0_5": {
+        "mean_pp": 0.7499998807907104,
+        "ci95_low_pp": 0.49808394083821256,
+        "ci95_high_pp": 1.0019158207432084
+      },
+      "query_top1_scale_0_75": {
+        "mean_pp": 0.4766666889190673,
+        "ci95_low_pp": 0.21136341362535918,
+        "ci95_high_pp": 0.7419699642127755
+      },
+      "query_top1_scale_0": {
+        "mean_pp": -11.530000194907188,
+        "ci95_low_pp": -12.22950071984498,
+        "ci95_high_pp": -10.830499669969399
+      }
+    },
+    "selected_scale_mean": 0.9433333333333334,
+    "selected_scale_median": 0.9,
+    "selected_scale_counts": {
+      "0.1": 1,
+      "0.2": 3,
+      "0.3": 4,
+      "0.4": 7,
+      "0.5": 4,
+      "0.6": 1,
+      "0.7": 6,
+      "0.8": 2,
+      "0.9": 4,
+      "1.0": 8,
+      "1.1": 2,
+      "1.2": 3,
+      "1.3": 4,
+      "1.4": 2,
+      "1.5": 4,
+      "1.7": 1,
+      "1.9": 1,
+      "2.5": 1,
+      "3.0": 2
+    },
+    "domains": [
+      {
+        "holdout": "aircraft",
+        "selected_scale_top1": 0.2555999979376793,
+        "fixed_1_top1": 0.2563999995589256,
+        "fixed_0_5_top1": 0.2664000019431114,
+        "fixed_0_75_top1": 0.2628000035881996,
+        "selected_minus_1_pp": -0.08000016212463379,
+        "selected_delta_ci95_low_pp": -0.6450866660373205,
+        "selected_delta_ci95_high_pp": 0.4850863417880528,
+        "fixed_0_5_minus_1_pp": 1.000000238418579,
+        "fixed_0_5_delta_ci95_low_pp": 0.26736529470780257,
+        "fixed_0_5_delta_ci95_high_pp": 1.7326351821293557,
+        "fixed_0_75_minus_1_pp": 0.6400004029273987,
+        "fixed_0_75_delta_ci95_low_pp": 0.1012879343749426,
+        "fixed_0_75_delta_ci95_high_pp": 1.1787128714798547
+      },
+      {
+        "holdout": "cars",
+        "selected_scale_top1": 0.27280000150203704,
+        "fixed_1_top1": 0.2746000051498413,
+        "fixed_0_5_top1": 0.2813999980688095,
+        "fixed_0_75_top1": 0.27840000092983247,
+        "selected_minus_1_pp": -0.18000036478042603,
+        "selected_delta_ci95_low_pp": -0.5700720171574283,
+        "selected_delta_ci95_high_pp": 0.21007128759657628,
+        "fixed_0_5_minus_1_pp": 0.6799992918968201,
+        "fixed_0_5_delta_ci95_low_pp": -0.25259006249169014,
+        "fixed_0_5_delta_ci95_high_pp": 1.6125886462853303,
+        "fixed_0_75_minus_1_pp": 0.379999577999115,
+        "fixed_0_75_delta_ci95_low_pp": -0.015859883325895385,
+        "fixed_0_75_delta_ci95_high_pp": 0.7758590393241253
+      },
+      {
+        "holdout": "cub",
+        "selected_scale_top1": 0.4287999987602234,
+        "fixed_1_top1": 0.42780000567436216,
+        "fixed_0_5_top1": 0.4393999993801117,
+        "fixed_0_75_top1": 0.43440000116825106,
+        "selected_minus_1_pp": 0.09999930858612059,
+        "selected_delta_ci95_low_pp": -0.9189488397435358,
+        "selected_delta_ci95_high_pp": 1.1189474569157771,
+        "fixed_0_5_minus_1_pp": 1.1599993705749512,
+        "fixed_0_5_delta_ci95_low_pp": 0.3597085285153959,
+        "fixed_0_5_delta_ci95_high_pp": 1.9602902126345065,
+        "fixed_0_75_minus_1_pp": 0.6599995493888855,
+        "fixed_0_75_delta_ci95_low_pp": 0.12023265705946948,
+        "fixed_0_75_delta_ci95_high_pp": 1.1997664417183016
+      },
+      {
+        "holdout": "dogs",
+        "selected_scale_top1": 0.5641999900341034,
+        "fixed_1_top1": 0.5569999933242797,
+        "fixed_0_5_top1": 0.5656000018119812,
+        "fixed_0_75_top1": 0.5610000014305114,
+        "selected_minus_1_pp": 0.7199996709823608,
+        "selected_delta_ci95_low_pp": -0.0007420133085802097,
+        "selected_delta_ci95_high_pp": 1.4407413552733017,
+        "fixed_0_5_minus_1_pp": 0.8600008487701417,
+        "fixed_0_5_delta_ci95_low_pp": 0.24536662323877992,
+        "fixed_0_5_delta_ci95_high_pp": 1.4746350743015033,
+        "fixed_0_75_minus_1_pp": 0.40000081062316895,
+        "fixed_0_75_delta_ci95_low_pp": -0.021190302020134347,
+        "fixed_0_75_delta_ci95_high_pp": 0.8211919232664723
+      },
+      {
+        "holdout": "flowers",
+        "selected_scale_top1": 0.6509999990463257,
+        "fixed_1_top1": 0.643800002336502,
+        "fixed_0_5_top1": 0.6589999973773957,
+        "fixed_0_75_top1": 0.651800000667572,
+        "selected_minus_1_pp": 0.7199996709823608,
+        "selected_delta_ci95_low_pp": -0.3637391477908246,
+        "selected_delta_ci95_high_pp": 1.8037384897555464,
+        "fixed_0_5_minus_1_pp": 1.5199995040893555,
+        "fixed_0_5_delta_ci95_low_pp": 0.7357848491897382,
+        "fixed_0_5_delta_ci95_high_pp": 2.304214158988973,
+        "fixed_0_75_minus_1_pp": 0.7999998331069947,
+        "fixed_0_75_delta_ci95_low_pp": 0.5387886728226693,
+        "fixed_0_75_delta_ci95_high_pp": 1.06121099339132
+      },
+      {
+        "holdout": "nabirds",
+        "selected_scale_top1": 0.3679999977350235,
+        "fixed_1_top1": 0.3766000002622604,
+        "fixed_0_5_top1": 0.36940000057220457,
+        "fixed_0_75_top1": 0.37639999985694883,
+        "selected_minus_1_pp": -0.8600002527236938,
+        "selected_delta_ci95_low_pp": -1.5610662363270806,
+        "selected_delta_ci95_high_pp": -0.15893426912030711,
+        "fixed_0_5_minus_1_pp": -0.7199999690055847,
+        "fixed_0_5_delta_ci95_low_pp": -1.9437038382594092,
+        "fixed_0_5_delta_ci95_high_pp": 0.5037039002482399,
+        "fixed_0_75_minus_1_pp": -0.020000040531158447,
+        "fixed_0_75_delta_ci95_low_pp": -0.6543011488958643,
+        "fixed_0_75_delta_ci95_high_pp": 0.6143010678335474
+      }
+    ]
+  },
+  "fresh_seeds_6_to_10": {
+    "seeds": [
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "n_episodes": 30,
+    "metrics": {
+      "query_top1_selected": {
+        "mean": 0.4160666649540265,
+        "ci95_low": 0.4029934346801398,
+        "ci95_high": 0.4291398952279132
+      },
+      "query_top1_scale_0_5": {
+        "mean": 0.4241333305835724,
+        "ci95_low": 0.4186378134109978,
+        "ci95_high": 0.42962884775614696
+      },
+      "query_top1_scale_0_75": {
+        "mean": 0.42079999943574264,
+        "ci95_low": 0.4114686816094373,
+        "ci95_high": 0.430131317262048
+      },
+      "query_top1_scale_1": {
+        "mean": 0.4160666679342587,
+        "ci95_low": 0.40729946355578317,
+        "ci95_high": 0.4248338723127343
+      },
+      "query_top1_scale_0": {
+        "mean": 0.3048666660984357,
+        "ci95_low": 0.2927622988532939,
+        "ci95_high": 0.3169710333435775
+      }
+    },
+    "paired_deltas_vs_fixed_scale_1": {
+      "query_top1_selected": {
+        "mean_pp": -2.980232238769531e-07,
+        "ci95_low_pp": -0.506062183187346,
+        "ci95_high_pp": 0.5060615871408982
+      },
+      "query_top1_scale_0_5": {
+        "mean_pp": 0.8066662649313605,
+        "ci95_low_pp": 0.32988487102309566,
+        "ci95_high_pp": 1.2834476588396253
+      },
+      "query_top1_scale_0_75": {
+        "mean_pp": 0.4733331501483917,
+        "ci95_low_pp": -0.18068916462378493,
+        "ci95_high_pp": 1.1273554649205684
+      },
+      "query_top1_scale_0": {
+        "mean_pp": -11.120000183582306,
+        "ci95_low_pp": -12.185951925220857,
+        "ci95_high_pp": -10.054048441943754
+      }
+    },
+    "selected_scale_mean": 0.9733333333333333,
+    "selected_scale_median": 0.9,
+    "selected_scale_counts": {
+      "0.1": 1,
+      "0.2": 1,
+      "0.3": 3,
+      "0.4": 1,
+      "0.5": 3,
+      "0.6": 1,
+      "0.7": 5,
+      "0.9": 2,
+      "1.0": 3,
+      "1.1": 1,
+      "1.2": 2,
+      "1.3": 1,
+      "1.5": 3,
+      "1.9": 1,
+      "3.0": 2
+    },
+    "domains": [
+      {
+        "holdout": "aircraft",
+        "selected_scale_top1": 0.25639999806880953,
+        "fixed_1_top1": 0.257600000500679,
+        "fixed_0_5_top1": 0.26239999532699587,
+        "fixed_0_75_top1": 0.261599999666214,
+        "selected_minus_1_pp": -0.12000024318695068,
+        "selected_delta_ci95_low_pp": -1.152897175714161,
+        "selected_delta_ci95_high_pp": 0.9128966893402596,
+        "fixed_0_5_minus_1_pp": 0.47999948263168335,
+        "fixed_0_5_delta_ci95_low_pp": -0.6388767980527984,
+        "fixed_0_5_delta_ci95_high_pp": 1.598875763316165,
+        "fixed_0_75_minus_1_pp": 0.39999991655349737,
+        "fixed_0_75_delta_ci95_low_pp": -0.6535869868212002,
+        "fixed_0_75_delta_ci95_high_pp": 1.453586819928195
+      },
+      {
+        "holdout": "cars",
+        "selected_scale_top1": 0.273199999332428,
+        "fixed_1_top1": 0.27280000448226926,
+        "fixed_0_5_top1": 0.2787999927997589,
+        "fixed_0_75_top1": 0.2764000058174133,
+        "selected_minus_1_pp": 0.03999948501586914,
+        "selected_delta_ci95_low_pp": -0.5262860317732858,
+        "selected_delta_ci95_high_pp": 0.6062850018050242,
+        "fixed_0_5_minus_1_pp": 0.5999988317489624,
+        "fixed_0_5_delta_ci95_low_pp": -0.4388523592185025,
+        "fixed_0_5_delta_ci95_high_pp": 1.6388500227164273,
+        "fixed_0_75_minus_1_pp": 0.3600001335144043,
+        "fixed_0_75_delta_ci95_low_pp": -0.45231784891593946,
+        "fixed_0_75_delta_ci95_high_pp": 1.172318115944748
+      },
+      {
+        "holdout": "cub",
+        "selected_scale_top1": 0.41640000343322753,
+        "fixed_1_top1": 0.412800008058548,
+        "fixed_0_5_top1": 0.426800000667572,
+        "fixed_0_75_top1": 0.4180000007152557,
+        "selected_minus_1_pp": 0.35999953746795654,
+        "selected_delta_ci95_low_pp": -0.8100675597936644,
+        "selected_delta_ci95_high_pp": 1.5300666347295775,
+        "fixed_0_5_minus_1_pp": 1.3999992609024048,
+        "fixed_0_5_delta_ci95_low_pp": 0.03982478333925364,
+        "fixed_0_5_delta_ci95_high_pp": 2.760173738465556,
+        "fixed_0_75_minus_1_pp": 0.5199992656707764,
+        "fixed_0_75_delta_ci95_low_pp": -0.716688714692412,
+        "fixed_0_75_delta_ci95_high_pp": 1.7566872460339646
+      },
+      {
+        "holdout": "dogs",
+        "selected_scale_top1": 0.5535999894142151,
+        "fixed_1_top1": 0.5459999918937684,
+        "fixed_0_5_top1": 0.5547999978065491,
+        "fixed_0_75_top1": 0.55,
+        "selected_minus_1_pp": 0.7599997520446777,
+        "selected_delta_ci95_low_pp": 0.11720622188425783,
+        "selected_delta_ci95_high_pp": 1.4027932822050975,
+        "fixed_0_5_minus_1_pp": 0.8800005912780762,
+        "fixed_0_5_delta_ci95_low_pp": 0.20904205023176112,
+        "fixed_0_5_delta_ci95_high_pp": 1.5509591323243914,
+        "fixed_0_75_minus_1_pp": 0.40000081062316895,
+        "fixed_0_75_delta_ci95_low_pp": -0.5456237482525825,
+        "fixed_0_75_delta_ci95_high_pp": 1.3456253694989204
+      },
+      {
+        "holdout": "flowers",
+        "selected_scale_top1": 0.6324000000953675,
+        "fixed_1_top1": 0.6312000036239624,
+        "fixed_0_5_top1": 0.6483999967575074,
+        "fixed_0_75_top1": 0.6407999992370605,
+        "selected_minus_1_pp": 0.11999964714050292,
+        "selected_delta_ci95_low_pp": -1.8083826112151562,
+        "selected_delta_ci95_high_pp": 2.048381905496162,
+        "fixed_0_5_minus_1_pp": 1.7199993133544922,
+        "fixed_0_5_delta_ci95_low_pp": 0.1337746529346328,
+        "fixed_0_5_delta_ci95_high_pp": 3.306223973774351,
+        "fixed_0_75_minus_1_pp": 0.9599995613098146,
+        "fixed_0_75_delta_ci95_low_pp": 0.5916622472195275,
+        "fixed_0_75_delta_ci95_high_pp": 1.3283368754001015
+      },
+      {
+        "holdout": "nabirds",
+        "selected_scale_top1": 0.3643999993801117,
+        "fixed_1_top1": 0.3759999990463257,
+        "fixed_0_5_top1": 0.37360000014305117,
+        "fixed_0_75_top1": 0.3779999911785126,
+        "selected_minus_1_pp": -1.159999966621399,
+        "selected_delta_ci95_low_pp": -2.490377523249401,
+        "selected_delta_ci95_high_pp": 0.17037759000660332,
+        "fixed_0_5_minus_1_pp": -0.23999989032745364,
+        "fixed_0_5_delta_ci95_low_pp": -1.9187743906242745,
+        "fixed_0_5_delta_ci95_high_pp": 1.4387746099693672,
+        "fixed_0_75_minus_1_pp": 0.199999213218689,
+        "fixed_0_75_delta_ci95_low_pp": -1.0291860551075216,
+        "fixed_0_75_delta_ci95_high_pp": 1.4291844815448995
+      }
+    ]
+  },
+  "warning": "Seeds 1-5 query episodes were previously inspected; seeds 6-10 are the new query split subset. Scale grid and procedure remain exploratory, not an independent preregistered replication."
+}
