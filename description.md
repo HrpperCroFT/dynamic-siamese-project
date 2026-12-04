@@ -2,13 +2,19 @@
 
 [English version](description_en.md)
 
-Hyper-Sym сравнивает изображения новых классов. Замороженный ResNet-18 извлекает признаки обоих изображений. Генератор получает усреднённые признаки `layer4` одного изображения и создаёт ядра для свёрток по карте `layer4` другого. Модель усредняет оценки двух направлений и добавляет косинусное сходство. Генератор и голову адаптируют на размеченных парах из support в течение 10 эпох. Для классификации query усредняют его оценки сходства с support-примерами каждого класса.
+## Архитектура и адаптация
+
+Hyper-Sym предназначен для сравнения изображений новых классов при переносе между доменами. Замороженный ResNet-18 вычисляет карты обоих изображений. Генератор получает глобальное среднее карты `layer4` изображения-референса и выдаёт два набора ядер 3×3 с 16 выходными каналами в каждом. Ядра применяются к карте `layer4` второго изображения. После BatchNorm, GELU и глобального усреднения MLP преобразует объединённые отклики в направленную оценку `h(a→b)`.
+
+Hyper использует одно направление. Hyper-Sym вычисляет `cos(e(a), e(b)) + α · (h(a→b) + h(b→a)) / 2`, где `e` — эмбеддинг общего энкодера и его головы. Обучаемый коэффициент `α` инициализируется значением 0,1. Для классификации query оценки усредняются по всем support-примерам каждого класса.
+
+Генератор, динамическая голова и `α` адаптируются на размеченных support-парах. Положительные пары образуют изображения одного класса, отрицательные — разных классов. В основных прогонах используется 10 эпох AdamW с постоянным LR 0,0003. При росте K увеличивается и число шагов на эпоху. Во внешних прогонах число положительных пар ограничено 250 на класс. Query используется для оценки после адаптации.
 
 Основная метрика — **accuracy@1**. Дополнительная **pair accuracy** измеряет, как часто одноимённая пара получает более высокое сходство профилей оценок классов, чем разноимённая. Прямое ранжирование пар собственной сиамской головой Hyper-Sym указано отдельно. В каждом протоколе методы используют общий source-чекпойнт и одинаковые эпизоды. Числа в таблицах — проценты.
 
 ## LOOCV
 
-Шесть фолдов: CUB, Cars, Dogs, Flowers, NABirds и Aircraft. В каждом фолде энкодер обучен на остальных пяти доменах. Итоговое сравнение использует 50 классов, K=10, 10 query на класс и пять seed разбиения. Основные адаптеры взяты из E29, Hyper-Sym с 10 эпохами — из E31, VPG-L4 — из E38. Разбиения и веса в этих трёх запусках совпадают.
+Шесть фолдов: CUB, Cars, Dogs, Flowers, NABirds и Aircraft. В каждом фолде энкодер обучен на остальных пяти доменах с одинаковым бюджетом 50 классов и 27 изображений на класс для каждого source-домена. Итоговое сравнение использует 50 целевых классов с минимум 25 изображениями, K=10 и 10 query на класс. Пять seed меняют support/query и адаптацию при фиксированных исходных весах. Основные адаптеры взяты из E29, Hyper-Sym с 10 эпохами — из E31, VPG-L4 — из E38. Разбиения и веса в этих трёх запусках совпадают.
 
 | Метод | Accuracy@1 | Pair accuracy |
 |---|---:|---:|
@@ -27,15 +33,15 @@ Hyper-Sym сравнивает изображения новых классов.
 | Proto-Routed Hyper-Sym¹ | 36,81 | — |
 | Hyper-Sym с ядром на класс¹ | 28,03 | — |
 
-¹ Завершённые проверки E18–E19 на отдельном разбиении K=10 с порогом 30 изображений на класс. В их контрольном запуске Hyper-Sym получил 46,15% accuracy@1. Прочерк означает, что общая парная метрика на этом протоколе отсутствует.
+¹ Завершённые проверки E18–E19 на отдельном разбиении K=10 с порогом 30 изображений на класс. PR-Hyper выбирает ближайший прототип по признакам изображения и использует заранее сгенерированное ядро первого support-примера выбранного класса. Вариант с ядром на класс оценивает все классы. В их контрольном запуске Hyper-Sym получил 46,15% accuracy@1. Прочерк означает, что общая парная метрика на этом протоколе отсутствует.
 
 Hyper-Sym занимает шестое место по accuracy@1 и третье по общей pair accuracy в сопоставимой части таблицы. Его прямая pair accuracy — 86,98% (95% ДИ 86,55–87,40). [Сводка с ДИ по фолдам](results/preliminary_loocv_summary.md) · [Результаты E29 с VPG-L4](results/loocv_resnet18_k10_classification_25plus_with_vpg_layers.csv) · [Отдельные проверки E18–E19](experiments.md#e18-proto-routed-hyper-sym)
 
-**Что означает RelationGCN.** Это два проектных адаптера идеи support-guided усиления из SAR-детектора Chen et al. (2022). Оба используют карты `layer3`: depthwise обрабатывает каналы раздельно, dense смешивает каналы полными ядрами. Исторический вариант относится к первым pair-only прогонам LOOCV, которые предшествовали исправленным запускам E1–E2. Точный исходный файл этих ранних запусков не установлен. Dense-адаптер появился в E6 как реконструкция ранней идеи со смешиванием каналов. В таблице приведены обе реализации из общей классификационной оценки E29. [История запусков](experiments.md#e6-dense-versus-depthwise-relationgcn-style-adapter-k10)
+**Что означает RelationGCN.** Это два проектных адаптера идеи support-guided усиления из SAR-детектора Chen et al. (2022). Оба усиливают карты `layer3` с помощью ядер, зависящих от референса. Depthwise использует локальные ядра по позициям с раздельной обработкой каналов. Dense использует четыре полноразмерных ядра со смешиванием каналов. Под историческим вариантом здесь имеются в виду первые pair-only прогоны LOOCV до исправленных запусков E1–E2. Точный исходный файл тех запусков неизвестен. Dense-адаптер появился в E6 как реконструкция ранней идеи со смешиванием каналов. В таблице приведены обе реализации из общей классификационной оценки E29. [История запусков](experiments.md#e6-dense-versus-depthwise-relationgcn-style-adapter-k10)
 
 ## Meta Omnium
 
-Четыре OOD-домена, пять source seed, 600 эпизодов на домен и режим, 5-way и пять query на класс. В ячейках **accuracy@1 / pair accuracy**.
+Оценка на четырёх OOD-доменах PlantVillage, RESISC, 73 Sports и Textures. Пять source seed задают разные исходные веса. Для каждого домена и режима используются 600 эпизодов по пять классов и пять query на класс. В ячейках **accuracy@1 / pair accuracy**.
 
 | Метод | Переменный K=1–5 | K=5 |
 |---|---:|---:|
@@ -52,7 +58,7 @@ Hyper-Sym занимает шестое место по accuracy@1 и треть
 
 ## Meta-Album Micro
 
-Для K=10/20/30 приведён последний завершённый прогон на шести доменах с VPG из E38. K=5 доступен для двух доменов из E36. В обоих случаях 5-way, пять query и три source seed. В пределах каждого прогона классы и query совпадают между K, а support-наборы вложены. В ячейках **accuracy@1 / pair accuracy**.
+Шесть доменов — Danish Fungi, Textures-ALOT, WHOI Plankton, Stanford Dogs, RSI-CB и Stanford 40 Actions. Для K=10/20/30 приведён последний завершённый шестидоменный прогон с VPG из E38. K=5 доступен для Danish Fungi и Textures-ALOT из E36. В обоих случаях используются пять классов, пять query на класс и три source seed. В пределах каждого прогона классы и query совпадают между K, а support-наборы вложены. В ячейках **accuracy@1 / pair accuracy**.
 
 | Метод | K=5, 2 домена | K=10, 6 доменов | K=20, 6 доменов | K=30, 6 доменов |
 |---|---:|---:|---:|---:|
@@ -65,14 +71,35 @@ Hyper-Sym занимает шестое место по accuracy@1 и треть
 
 На шести доменах Hyper-Sym выходит на второе место по accuracy@1 при K=20 и K=30 и занимает второе место по pair accuracy при всех K. Разрыв accuracy@1 с TSA составляет 2,60 / 1,83 / 1,98 п.п. Сокращение от K=10 к K=20 равно 0,77 п.п. с парным 95% ДИ [−1,26…2,81]. По pair accuracy сокращение для того же перехода составляет 1,03 п.п. [0,23…1,83]. Отдельная проверка с 10 query и пятью source seed идёт в E39. [Шесть доменов с ДИ](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv) · [Два домена с ДИ](results/meta_album_micro_support_with_vpg_layers_summary.csv)
 
+Динамика зависит от домена. При увеличении K с 10 до 30 средний разрыв по accuracy@1 на Stanford Dogs сократился с 2,05 до 0,21 п.п., а на Danish Fungi вырос с 2,35 до 4,00 п.п. На Textures-ALOT обе модели близки к 100%. Данные на этих шести доменах подтверждают рост accuracy@1 Hyper-Sym с K, а степень сближения с TSA остаётся неопределённой.
+
 ## Проверки Hyper-Sym и ограничения
 
 Проверены инициализация alpha, pooling, расписание обучения, число эпох, выбор слоёв, дополнительные свёртки, маршрутизация по прототипам, классификационная добавка к функции потерь и способы агрегации. Масштаб 0,75 дал +0,21 п.п. accuracy@1 на новых seed, stride 2 ускорил вариант на layer3. Продление layer4 до 25 эпох дало +0,09 п.п. с ДИ [−1,26…1,45] и снизило прямую pair accuracy. Основная конфигурация сохраняет layer4 → layer4, 10 эпох и масштаб 1. [Журнал экспериментов](experiments.md)
 
-Парные интервалы отражают вариацию между seed на фиксированных доменах. Внешние прогоны используют локально сэмплированные эпизоды. VPG-L3 и VPG-L4 переносят идею VPG на карты ResNet-18 и их глобальные средние. [Протоколы и воспроизведение](benchmark_protocols.md)
+Усреднение только трёх лучших support-оценок ухудшило accuracy@1. Классификационная добавка к функции потерь не дала устойчивого выигрыша и увеличила время адаптации примерно в 2,5 раза. Эти проверки объясняют, почему в основной конфигурации сохраняются среднее по всему support и обучение на парах. [E27–E28](experiments.md#e27-агрегация-top-3-оценок-support-для-hyper-sym)
+
+Внешняя оценка использует пакетное применение динамических ядер к готовым признакам. В проверке E37 при K=30 расчёт оценок 25 query сократился с 446 до 6,5 мс после адаптации с совпадением предсказаний на проверенных эпизодах. Адаптация в том же замере заняла 9,5 с. Время инференса и полное время эпизода отвечают на разные вопросы. [Замеры E37](experiments.md#e37-hyper-sym-до-k30-на-шести-доменах-meta-album-micro)
+
+Парные интервалы отражают вариацию между seed на фиксированных доменах. В LOOCV это seed разбиения и адаптации, во внешних прогонах — seed обучения исходного энкодера на общих эпизодах. Общая парная оценка использует до пяти положительных и пяти отрицательных query-пар на класс. Внешние прогоны используют собственные эпизоды на наборах бенчмарков, поэтому их значения следует читать как независимую оценку. [Протоколы и воспроизведение](benchmark_protocols.md)
 
 ## Связанные работы
 
-- Генерация параметров и фильтров: [Dynamic Filter Networks](https://papers.neurips.cc/paper_files/paper/2016/file/8bf1211fd4b7b94528899de0a43b9fb3-Paper.pdf), [HyperNetworks](https://openreview.net/pdf?id=rkpACe1lx), [динамические ядра для few-shot learning](https://arxiv.org/abs/2112.03494).
-- Адаптеры и сравнение: [ProtoNet](https://arxiv.org/abs/1703.05175), [RelationNet](https://openaccess.thecvf.com/content_cvpr_2018/html/Sung_Learning_to_Compare_CVPR_2018_paper.html), [RelationGCN для SAR](https://doi.org/10.3390/rs14153669), [TSA](https://openaccess.thecvf.com/content/CVPR2022/papers/Li_Cross-Domain_Few-Shot_Learning_With_Task-Specific_Adapters_CVPR_2022_paper.pdf), [VPG](https://link.springer.com/chapter/10.1007/978-3-032-37035-8_12).
-- Энкодер и внешние наборы: [ResNet](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html), [Meta Omnium](https://openaccess.thecvf.com/content/CVPR2023/papers/Bohdal_Meta_Omnium_A_Benchmark_for_General-Purpose_Learning-to-Learn_CVPR_2023_paper.pdf), [Meta-Album](https://meta-album.github.io/paper/Meta-Album.pdf).
+### Динамические фильтры и гиперсети
+
+- **Dynamic Filter Networks** (De Brabandere et al., 2016) генерирует свёрточные фильтры из входных данных. В Hyper-Sym условием служит одно изображение, а сгенерированные фильтры работают на признаках другого. [NeurIPS 2016](https://papers.neurips.cc/paper_files/paper/2016/file/8bf1211fd4b7b94528899de0a43b9fb3-Paper.pdf)
+- **HyperNetworks** (Ha, Dai и Le, 2017) описывает общий принцип, при котором одна сеть генерирует параметры другой. В этом проекте он используется для параметров свёрточной головы сравнения. [ICLR 2017](https://openreview.net/pdf?id=rkpACe1lx)
+- **Learning Instance and Task-Aware Dynamic Kernels for Few-Shot Learning** (Ma et al.) использует условные ядра на уровне примера и задачи. **Dynamic Prototype Convolution Network** генерирует ядра из support для сегментации. Эти работы дают контекст для вариантов с ядром на класс и прототипной маршрутизацией. [Dynamic kernels](https://arxiv.org/abs/2112.03494) · [DPCN, CVPR 2022](https://openaccess.thecvf.com/content/CVPR2022/html/Liu_Dynamic_Prototype_Convolution_Network_for_Few-Shot_Semantic_Segmentation_CVPR_2022_paper.html)
+
+### Few-shot классификация и адаптация
+
+- **ProtoNet** строит прототип класса как среднее support-эмбеддингов. **RelationNet** обучает функцию сравнения признаков. Это источники двух базовых методов из таблиц. [ProtoNet, NeurIPS 2017](https://arxiv.org/abs/1703.05175) · [RelationNet, CVPR 2018](https://openaccess.thecvf.com/content_cvpr_2018/html/Sung_Learning_to_Compare_CVPR_2018_paper.html)
+- **RelationGCN** (Chen et al., 2022) решает few-shot обнаружение объектов в SAR-изображениях. Он объединяет attention для support, усиление query-признаков и графовый модуль отношений. Наши адаптеры используют идею усиления, а оценку строят по симметричному сходству пары. Работы Garcia и Bruna и Kipf и Welling дают контекст для графовой части исходной архитектуры. [RelationGCN](https://doi.org/10.3390/rs14153669) · [Few-Shot GNN](https://openreview.net/pdf?id=BJj6qGbRW) · [GCN](https://arxiv.org/abs/1609.02907)
+- **TSA** (Li et al., 2022) обучает адаптеры на support при фиксированных исходных весах. В сравнении используются адаптеры на нескольких стадиях ResNet и преобразование признаков перед классификацией. Это основной ориентир по accuracy@1. [CVPR 2022](https://openaccess.thecvf.com/content/CVPR2022/papers/Li_Cross-Domain_Few-Shot_Learning_With_Task-Specific_Adapters_CVPR_2022_paper.pdf)
+- **Variational Patch Gating** использует локальные patch-токены и глобальный CLS-токен DINO ViT для классификации без дообучения. VPG-L3 и VPG-L4 переносят локальную оценку на ячейки соответствующей карты ResNet-18 и заменяют CLS глобальным средним этой карты. Сравнение L3 и L4 относится к этим портам. [VPG, ECCV 2026](https://link.springer.com/chapter/10.1007/978-3-032-37035-8_12)
+
+### Энкодер и наборы данных
+
+Общий энкодер основан на ResNet-18. Внешние прогоны используют OOD-наборы Meta Omnium и компактные наборы Meta-Album Micro. [ResNet, CVPR 2016](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html) · [Meta Omnium, CVPR 2023](https://openaccess.thecvf.com/content/CVPR2023/papers/Bohdal_Meta_Omnium_A_Benchmark_for_General-Purpose_Learning-to-Learn_CVPR_2023_paper.pdf) · [Meta-Album, NeurIPS 2022](https://meta-album.github.io/paper/Meta-Album.pdf)
+
+Источники внутренних доменов: [CUB-200-2011](https://authors.library.caltech.edu/records/cvm3y-5hh21/files/CUB_200_2011.pdf), [Stanford Cars](https://www.cs.princeton.edu/~jiadeng/paper/KrauseStarkDengFei-Fei_3DRR13.pdf), [Stanford Dogs](https://people.csail.mit.edu/khosla/papers/fgvc2011.pdf), [Oxford Flowers 102](https://www.robots.ox.ac.uk/~vgg/publications/2008/Nilsback08/nilsback08.pdf), [NABirds](https://openaccess.thecvf.com/content_cvpr_2015/html/Horn_Building_a_Bird_2015_CVPR_paper.html), [FGVC-Aircraft](https://arxiv.org/abs/1306.5151).
