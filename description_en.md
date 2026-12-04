@@ -10,7 +10,7 @@ Hyper scores one direction. Hyper-Sym computes `cos(e(a), e(b)) + α · (h(a→b
 
 The generator, dynamic head and `α` adapt on labeled support pairs. Positive pairs contain images from the same class and negative pairs contain images from different classes. The main runs use ten epochs of AdamW at a constant learning rate of 0.0003. The number of updates per epoch grows with K. External runs cap positive pairs at 250 per class. Queries are evaluated after adaptation.
 
-**Accuracy@1** is primary. **Pair accuracy** measures how often a same-class pair has higher class-profile similarity than a different-class pair. Direct pair ranking with Hyper-Sym's Siamese head is reported separately. Within each protocol, methods share the source checkpoint and evaluation episodes. Tables report percentages.
+**Accuracy@1** is primary. **Pair accuracy** measures how often a same-class pair has higher class-profile similarity than a different-class pair. Direct pair ranking with Hyper-Sym's Siamese head is reported separately. Within each protocol, methods share the source checkpoint and evaluation episodes. Tables report means and 95% Student's t confidence intervals in square brackets, in percent. Domains are averaged within each seed for the overall intervals.
 
 ## LOOCV
 
@@ -18,24 +18,24 @@ The six folds are CUB, Cars, Dogs, Flowers, NABirds and Aircraft. Each fold uses
 
 | Method | Accuracy@1 | Pair accuracy |
 |---|---:|---:|
-| TSA | **62.13** | **89.62** |
-| Cosine classifier | 50.69 | 83.93 |
-| VPG-L4 | 50.00 | 80.58 |
-| Linear classifier | 47.59 | 82.30 |
-| ProtoNet | 47.25 | 79.66 |
-| Hyper-Sym | 45.96 | 84.50 |
-| RelationNet | 45.57 | 76.97 |
-| RelationGCN dense | 43.49 | 85.30 |
-| RelationGCN depthwise | 39.00 | 81.19 |
-| VPG-L3 | 32.23 | 64.50 |
-| Siamese baseline | 31.02 | 70.70 |
-| Prototype router¹ | 40.49 | — |
-| Proto-Routed Hyper-Sym¹ | 36.81 | — |
-| Class-kernel Hyper-Sym¹ | 28.03 | — |
+| TSA | **62.13 [61.51–62.75]** | **89.62 [88.82–90.41]** |
+| Cosine classifier | 50.69 [50.03–51.34] | 83.93 [83.45–84.41] |
+| VPG-L4 | 50.00 [49.51–50.49] | 80.58 [79.94–81.23] |
+| Linear classifier | 47.59 [46.83–48.35] | 82.30 [81.96–82.64] |
+| ProtoNet | 47.25 [47.00–47.50] | 79.66 [79.03–80.28] |
+| Hyper-Sym | 45.96 [45.41–46.51] | 84.50 [83.75–85.26] |
+| RelationNet | 45.57 [44.91–46.23] | 76.97 [76.07–77.88] |
+| RelationGCN dense | 43.49 [42.64–44.35] | 85.30 [84.90–85.71] |
+| RelationGCN depthwise | 39.00 [37.72–40.28] | 81.19 [80.15–82.23] |
+| VPG-L3 | 32.23 [30.78–33.68] | 64.50 [63.63–65.37] |
+| Siamese baseline | 31.02 [30.26–31.78] | 70.70 [70.18–71.21] |
+| Prototype router¹ | 40.49 [39.83–41.14] | — |
+| Proto-Routed Hyper-Sym¹ | 36.81 [35.94–37.69] | — |
+| Class-kernel Hyper-Sym¹ | 28.03 [25.88–30.18] | — |
 
-¹ Completed E18–E19 checks use a separate K=10 split with at least 30 images per class. PR-Hyper selects the nearest class prototype from the image features and uses a precomputed kernel from that class's first support example. The class-kernel variant scores every class. Hyper-Sym scored 46.15% accuracy@1 in their control run. A dash indicates that the common pair metric is unavailable for that protocol.
+¹ Completed E18–E19 checks use a separate K=10 split with at least 30 images per class. PR-Hyper selects the nearest class prototype from the image features and uses a precomputed kernel from that class's first support example. The class-kernel variant scores every class. Hyper-Sym scored 46.15 [45.79–46.51] accuracy@1 in their control run. A dash indicates that the common pair metric is unavailable for that protocol.
 
-Hyper-Sym ranks sixth on accuracy@1 and third on class-profile pair accuracy among the matched runs. Its direct pair accuracy is 86.98% (95% CI 86.55–87.40). [Fold summary with CIs](results/preliminary_loocv_summary.md) · [E29 results with VPG-L4](results/loocv_resnet18_k10_classification_25plus_with_vpg_layers.csv) · [Separate checks E18–E19](experiments.md#e18-proto-routed-hyper-sym)
+Hyper-Sym ranks sixth on accuracy@1 and third on class-profile pair accuracy among the matched runs. Its direct pair accuracy is 86.98% [86.55–87.40]. [Fold summary with CIs](results/preliminary_loocv_summary.md) · [E29 results with VPG-L4](results/loocv_resnet18_k10_classification_25plus_with_vpg_layers.csv) · [Separate checks E18–E19](experiments.md#e18-proto-routed-hyper-sym)
 
 **What RelationGCN refers to.** The project has two adapters inspired by support-guided feature enhancement in the SAR detector of Chen et al. (2022). Both enhance `layer3` maps with reference-conditioned kernels. The depthwise variant uses local, position-specific kernels that process channels separately. The dense variant uses four full channel-mixing kernels. The historical variant refers to the first pair-only LOOCV runs preceding the corrected E1–E2 runs. The exact source file for those early runs has not been established. E6 introduced the dense adapter as a reconstruction of the earlier channel-mixing design. The table reports both implementations from the shared E29 classification evaluation. [Run history](experiments.md#e6-dense-versus-depthwise-relationgcn-style-adapter-k10)
 
@@ -45,14 +45,14 @@ The four OOD domains are PlantVillage, RESISC, 73 Sports and Textures. Five sour
 
 | Method | Variable K=1–5 | K=5 |
 |---|---:|---:|
-| TSA | **82.36 / 90.53** | **88.88 / 93.99** |
-| VPG-L3 | 82.00 / 88.17 | 87.38 / 90.24 |
-| VPG-L4 | 81.39 / 87.84 | 86.85 / 89.67 |
-| ProtoNet | 80.18 / 86.87 | 85.51 / 88.55 |
-| Linear classifier | 80.20 / 88.92 | 85.21 / 90.90 |
-| Cosine classifier | 78.31 / 89.02 | 83.55 / 91.22 |
-| Hyper-Sym | 73.52 / 81.69 | 81.82 / 85.35 |
-| Siamese baseline | 71.33 / 80.53 | 75.20 / 81.93 |
+| TSA | **82.36 [82.09–82.62] / 90.53 [90.37–90.69]** | **88.88 [88.63–89.13] / 93.99 [93.84–94.13]** |
+| VPG-L3 | 82.00 [81.71–82.28] / 88.17 [87.99–88.36] | 87.38 [87.11–87.65] / 90.24 [90.05–90.42] |
+| VPG-L4 | 81.39 [80.90–81.87] / 87.84 [87.02–88.66] | 86.85 [86.32–87.38] / 89.67 [88.84–90.50] |
+| ProtoNet | 80.18 [79.49–80.88] / 86.87 [85.95–87.79] | 85.51 [84.77–86.24] / 88.55 [87.60–89.50] |
+| Linear classifier | 80.20 [79.66–80.73] / 88.92 [88.39–89.45] | 85.21 [84.61–85.81] / 90.90 [90.31–91.48] |
+| Cosine classifier | 78.31 [77.79–78.83] / 89.02 [88.67–89.38] | 83.55 [82.83–84.27] / 91.22 [90.82–91.61] |
+| Hyper-Sym | 73.52 [72.43–74.61] / 81.69 [80.84–82.54] | 81.82 [81.19–82.45] / 85.35 [84.71–85.99] |
+| Siamese baseline | 71.33 [70.50–72.15] / 80.53 [79.25–81.82] | 75.20 [74.25–76.16] / 81.93 [80.55–83.31] |
 
 Hyper-Sym trails TSA by 8.84 points [7.73, 9.95] in variable-shot and 7.06 points [6.36, 7.76] at K=5. Small support sets can limit pair adaptation: K=1 provides no positive support pairs. The comparison with LOOCV also changes domains, source training and task size. [Combined results and CIs](results/meta_omnium_final_with_vpg_layers_summary.csv)
 
@@ -62,22 +62,22 @@ The six domains are Danish Fungi, Textures-ALOT, WHOI Plankton, Stanford Dogs, R
 
 | Method | K=5, 2 domains | K=10, 6 domains | K=20, 6 domains | K=30, 6 domains |
 |---|---:|---:|---:|---:|
-| TSA | **76.20 / 84.37** | **85.56 / 91.11** | **89.28 / 93.55** | **90.88 / 94.56** |
-| Hyper-Sym | 73.59 / 80.32 | 82.96 / 88.83 | 87.45 / 92.31 | 88.90 / 92.90 |
-| VPG-L4 | 75.61 / 82.71 | 83.32 / 87.18 | 85.98 / 88.17 | 86.82 / 88.51 |
-| ProtoNet | 74.78 / 82.11 | 81.99 / 86.46 | 84.48 / 87.11 | 84.98 / 87.38 |
-| VPG-L3 | 71.32 / 79.30 | 75.97 / 80.29 | 79.41 / 81.68 | 80.67 / 82.13 |
-| Siamese baseline¹ | 70.59 / 78.10 | — | — | — |
+| TSA | **76.20 [75.65–76.75] / 84.37 [83.48–85.26]** | **85.56 [85.24–85.88] / 91.11 [90.52–91.69]** | **89.28 [88.52–90.03] / 93.55 [93.42–93.68]** | **90.88 [90.05–91.71] / 94.56 [94.24–94.89]** |
+| Hyper-Sym | 73.59 [72.73–74.44] / 80.32 [77.46–83.18] | 82.96 [81.49–84.43] / 88.83 [87.71–89.96] | 87.45 [86.53–88.36] / 92.31 [91.43–93.19] | 88.90 [87.54–90.26] / 92.90 [91.75–94.04] |
+| VPG-L4 | 75.61 [74.98–76.24] / 82.71 [80.68–84.75] | 83.32 [81.40–85.23] / 87.18 [85.07–89.29] | 85.98 [84.33–87.63] / 88.17 [86.22–90.13] | 86.82 [85.28–88.36] / 88.51 [86.28–90.74] |
+| ProtoNet | 74.78 [73.97–75.59] / 82.11 [79.89–84.34] | 81.99 [79.75–84.23] / 86.46 [84.27–88.66] | 84.48 [82.78–86.19] / 87.11 [84.90–89.32] | 84.98 [83.73–86.24] / 87.38 [84.98–89.78] |
+| VPG-L3 | 71.32 [70.79–71.84] / 79.30 [78.80–79.79] | 75.97 [75.29–76.65] / 80.29 [79.83–80.74] | 79.41 [78.12–80.69] / 81.68 [81.09–82.27] | 80.67 [80.04–81.30] / 82.13 [81.34–82.91] |
+| Siamese baseline¹ | 70.59 [68.84–72.33] / 78.10 [71.99–84.22] | — | — | — |
 
-¹ The Siamese baseline was evaluated on both E36 domains at all three K values. It scored **73.19 / 78.91** at K=10 and **74.67 / 79.51** at K=20. The dashes mark the six-domain run, which did not include this method. [E36 summary](results/meta_album_micro_support_with_vpg_layers_summary.csv)
+¹ The Siamese baseline was evaluated on both E36 domains at all three K values. It scored **73.19 [70.65–75.73] / 78.91 [73.09–84.72]** at K=10 and **74.67 [72.46–76.88] / 79.51 [73.83–85.19]** at K=20. The dashes mark the six-domain run, which did not include this method. [E36 summary](results/meta_album_micro_support_with_vpg_layers_summary.csv)
 
-On six domains Hyper-Sym ranks second on accuracy@1 at K=20 and K=30, and second on pair accuracy at all three K values. The accuracy@1 gaps to TSA are 2.60 / 1.83 / 1.98 points. From K=10 to K=20 the gap narrows by an estimated 0.77 points (paired 95% CI [−1.26, 2.81]). On pair accuracy the same transition narrows the gap by 1.03 points [0.23, 1.83]. E39 is evaluating ten queries and five source seeds. [Six-domain results with CIs](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv) · [Two-domain results with CIs](results/meta_album_micro_support_with_vpg_layers_summary.csv)
+On six domains Hyper-Sym ranks second on accuracy@1 at K=20 and K=30, and second on pair accuracy at all three K values. The accuracy@1 gaps to TSA are 2.60 [0.82–4.38], 1.83 [0.29–3.37] and 1.98 [0.19–3.76] points at K=10/20/30, respectively. From K=10 to K=20 the gap narrows by an estimated 0.77 points (paired 95% CI [−1.26, 2.81]). On pair accuracy the same transition narrows the gap by 1.03 points [0.23, 1.83]. E39 is evaluating ten queries and five source seeds. [Six-domain results with CIs](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv) · [Two-domain results with CIs](results/meta_album_micro_support_with_vpg_layers_summary.csv)
 
-The change varies across domains. From K=10 to K=30 the mean accuracy@1 gap on Stanford Dogs shrank from 2.05 to 0.21 points, while on Danish Fungi it grew from 2.35 to 4.00 points. Both models approach 100% on Textures-ALOT. These six domains support an increase in Hyper-Sym accuracy@1 with K, while the change in its gap to TSA remains uncertain.
+The change varies across domains. From K=10 to K=30 the mean accuracy@1 gap on Stanford Dogs shrank from 2.05 [−1.24, 5.34] to 0.21 [−1.14, 1.57] points, while on Danish Fungi it grew from 2.35 [−4.13, 8.82] to 4.00 [−1.52, 9.52] points. Both models approach 100% on Textures-ALOT. These six domains support an increase in Hyper-Sym accuracy@1 with K, while the change in its gap to TSA remains uncertain.
 
 ## Hyper-Sym checks and limitations
 
-Experiments covered alpha initialization, pooling, learning-rate schedules, epoch count, layer choices, added convolutions, prototype routing, auxiliary classification loss and score aggregation. A scale of 0.75 gained 0.21 accuracy points on new seeds. Stride 2 accelerated the layer3 variant. Extending layer4 to 25 epochs gained 0.09 points [−1.26, 1.45] and lowered direct pair accuracy. The main configuration retains layer4 for generation and application, ten epochs and scale 1. [Experiment log](experiments.md)
+Experiments covered alpha initialization, pooling, learning-rate schedules, epoch count, layer choices, added convolutions, prototype routing, auxiliary classification loss and score aggregation. A scale of 0.75 gained 0.21 [0.07–0.35] accuracy points on new seeds. Stride 2 accelerated the layer3 variant. Extending layer4 to 25 epochs gained 0.09 points [−1.26, 1.45] and lowered direct pair accuracy. The main configuration retains layer4 for generation and application, ten epochs and scale 1. [Experiment log](experiments.md)
 
 Averaging only the top three support scores lowered accuracy@1. Auxiliary classification loss gave no reliable gain and made adaptation about 2.5 times slower. The main recipe therefore averages scores across all support examples and keeps pairwise adaptation. [E27–E28](experiments.md#e27-агрегация-top-3-оценок-support-для-hyper-sym)
 
