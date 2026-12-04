@@ -7,8 +7,8 @@ evaluation uses layer4 GAP as the generator input, applies the kernels to
 layer4 and adapts for 10 epochs. At K=10 on the six internal domains it
 achieves 45.96% accuracy@1 (95% CI 45.41–46.51), 84.50% class-profile pair
 accuracy (83.75–85.26) and 86.98% direct pair accuracy (86.55–87.40).
-It ranks third of ten on class-profile pair accuracy behind TSA and dense
-RelationGCN and fifth on accuracy@1. The paired differences from TSA are
+It ranks third of eleven on class-profile pair accuracy behind TSA and dense
+RelationGCN and sixth on accuracy@1 after adding VPG-L4. The paired differences from TSA are
 −16.17 points in accuracy@1 (95% CI −16.60 to −15.75) and −5.12 points
 in class-profile pair accuracy (−5.99 to −4.24). Against dense RelationGCN
 the class-profile difference is −0.80 points (−1.56 to −0.04). Direct
@@ -18,7 +18,7 @@ See the [consolidated report](results/preliminary_loocv_summary.md) for
 fold results, paired differences and ablations with 95% intervals. The
 intervals describe five seeds on fixed domains and omit configuration
 selection uncertainty. The internal benchmark results are preliminary.
-The [Meta Omnium evaluation](benchmark_protocols.md) is prepared.
+Section 9 reports the completed Meta Omnium and Meta-Album Micro evaluations.
 
 The goal is to compare images from novel classes that were not present among the training classes. Given an image pair, the model produces a similarity score. Quality is measured by how often a randomly sampled same-class pair scores higher than a different-class pair.
 
@@ -124,7 +124,7 @@ images per class. Every selected target class has at least 25 images. All
 methods in a fold use the same frozen source-trained ResNet-18 checkpoint and
 identical support/query examples. Their feature insertion points follow their
 architectures: final pooled GAP for ProtoNet/Linear/Cosine/RelationNet, layer4
-for Hyper-Sym, layer3 for RelationGCN and the VPG port, and multiple ResNet
+for Hyper-Sym, layer3 for RelationGCN, layer3 or layer4 for the VPG port, and multiple ResNet
 stages for TSA.
 
 **Top-1 accuracy (mean over six domains; seed-level 95% CI):**
@@ -140,6 +140,7 @@ stages for TSA.
 | RelationGCN dense | 43.49% | 42.64–44.35% |
 | Hyper-Sym | 44.11% | 42.68–45.53% |
 | VPG ResNet-L3 (port) | 32.23% | 30.78–33.68% |
+| VPG ResNet-L4 (port) | 50.00% | 49.51–50.49% |
 | **TSA ResNet-18** | **62.13%** | **61.51–62.75%** |
 
 **Pair accuracy — cosine between class-score vectors (secondary metric):**
@@ -155,6 +156,7 @@ stages for TSA.
 | RelationGCN dense | 85.30% | 84.90–85.71% |
 | Hyper-Sym | 83.55% | 82.73–84.36% |
 | VPG ResNet-L3 (port) | 64.50% | 63.63–65.37% |
+| VPG ResNet-L4 (port) | 80.58% | 79.94–81.23% |
 | **TSA ResNet-18** | **89.62%** | **88.82–90.41%** |
 
 TSA exceeds Hyper-Sym by 18.03 percentage points in top-1 (paired 95% CI
@@ -272,11 +274,69 @@ The tables now agree on fold count, K, query-set size, and number of seeds; Prot
 4. RelationGCN is our task-adapted architecture, not an exact paper reproduction; results from the earlier implementation must not be directly compared.
 5. Baseline caches contain weights without full provenance. The strictest replication requires retraining the encoders.
 
-### External benchmarks: measurement status
+### External evaluation and support size
 
-Data and local DINOv2/ResNet18 weights are prepared for BSCD-FSL and Meta Omnium. At the owner's request, Meta Omnium is paused after two complete source seeds; 112 rows and the episode manifest are retained in [`results/meta_omnium_classification.csv`](results/meta_omnium_classification.csv) and its sidecars. Preliminary macro top-1 over four OOD targets: at 5-shot, DINOv2 ProtoNet/VPG score 95%, cosine classifier 83%, Hyper-Sym 76%, and baseline 75%; at variable 1–5-shot, they score 92%, 92%, 77%, 72%, and 71%, respectively. These are early results from two of five seeds. Hyper-Sym trails frozen DINO by about 18.8 points at 5-shot and 20.3 points in variable-shot, but this does not establish that it has failed as an architecture overall: this conclusion applies to classification transfer here, while the project's earlier strong results came from a different pair-matching protocol. Resume with `--resume`; the full BSCD-FSL run across four target domains and 5/20/50-shot settings is queued after Meta Omnium. The runners independently sample episodes from class folders rather than use official episode/task manifests, so these are independent re-evaluations, not official benchmark scores. CropDiseases uses a stratified 43,456-image PlantVillage sample; Hyper-Sym adaptation at 50-shot caps positive support pairs at 250 per class. See X5 in [`experiments.md`](experiments.md) and [`benchmark_protocols.md`](benchmark_protocols.md) for details.
+Hyper-Sym uses the fixed layer4-to-layer4 configuration with ten
+adaptation epochs. Accuracy@1 is primary. Class-profile pair accuracy
+compares similarities between class-score vectors, and Hyper-Sym's
+direct pair accuracy measures its own similarity function. The external
+runs use locally sampled episodes on the benchmark datasets.
 
-Even after the data are prepared, the current runners sample independent episodes from class-folder data; they do not load the official episode/task manifests. Their results must therefore be labelled as independent re-evaluations. Official BSCD-FSL requires its shared 600 episodes and supplied evaluator; Meta Omnium uses its own tasks and ID/OOD split protocol. See [`benchmark_protocols.md`](benchmark_protocols.md).
+| Protocol | TSA | VPG-L3 | VPG-L4 | Hyper-Sym | ProtoNet |
+|---|---:|---:|---:|---:|---:|
+| Meta Omnium, K=1–5 | 82.36% | 82.00% | 81.39% | 73.52% | 80.18% |
+| Meta Omnium, K=5 | 88.88% | 87.38% | 86.85% | 81.82% | 85.51% |
+| Meta-Album Micro, two domains, K=5 | 76.20% | 71.32% | 75.61% | 73.59% | 74.78% |
+| Meta-Album Micro, two domains, K=10 | 80.56% | 74.25% | 79.24% | 79.36% | 78.18% |
+| Meta-Album Micro, two domains, K=20 | 84.25% | 76.41% | 81.64% | 82.84% | 80.29% |
+| Meta-Album Micro, six domains, K=10 | 85.56% | 75.97% | 83.32% | 82.96% | 81.99% |
+| Meta-Album Micro, six domains, K=20 | 89.28% | 79.41% | 85.98% | 87.45% | 84.48% |
+| Meta-Album Micro, six domains, K=30 | 90.88% | 80.67% | 86.82% | 88.90% | 84.98% |
+
+On Meta Omnium, Hyper-Sym trails TSA by 8.84 points [7.73, 9.95] in
+variable-shot and 7.06 points [6.36, 7.76] in 5-shot. The smaller support
+is consistent with limited data for pair adaptation. The LOOCV comparison
+also changes domains, source training and the classification task size.
+At LOOCV K=10, VPG-L4 achieves 50.00%, ten-epoch Hyper-Sym 45.96%, and TSA
+62.13%. Hyper-Sym scores above VPG-L4 on class-profile pair accuracy
+(84.50% versus 80.58%).
+
+On six-domain Meta-Album Micro, Hyper-Sym gains 4.49 points [3.29, 5.69]
+from K=10 to K=20 and 1.45 points [0.65, 2.26] from K=20 to K=30.
+It ranks second at K=20 and K=30. At K=10, VPG-L4 leads Hyper-Sym by
+0.36 points [−0.45, 1.16]. The TSA gaps are 2.60 [0.82, 4.38],
+1.83 [0.29, 3.37] and 1.98 [0.19, 3.76] points. The estimated reduction
+from K=10 to K=20 is 0.77 points [−1.26, 2.81], so the change in
+accuracy@1 gap remains uncertain. On two domains, Hyper-Sym ranks fourth
+at K=5 and second by mean accuracy@1 at K=10 and K=20.
+
+Hyper-Sym ranks second on class-profile pair accuracy at all three K
+values on the six domains (88.83%, 92.31% and 92.90%). The TSA gap narrows
+by 1.03 points [0.23, 1.83] from K=10 to K=20. Hyper-Sym's direct pair
+accuracy is 88.95%, 92.47% and 93.37%. External comparison intervals
+use paired source seeds on fixed domains.
+
+A follow-up is running on six domains, five source seeds and ten queries
+per class. The classes, support and original five queries are preserved.
+See [E35–E39](experiments.md) and the joined CSVs for
+[LOOCV](results/loocv_resnet18_k10_classification_25plus_with_vpg_layers.csv),
+[Meta Omnium](results/meta_omnium_final_with_vpg_layers.csv),
+[two-domain Meta-Album Micro](results/meta_album_micro_support_with_vpg_layers.csv)
+and [six-domain Meta-Album Micro](results/meta_album_micro_six_domains_with_vpg_layers.csv).
+
+### Hyper-Sym ablations
+
+E9–E34 covered alpha initialization, GAP/top-k pooling, learning-rate
+schedules, epoch budgets, compact and multi-stage heads, generator
+pretraining, spatial descriptors, prototype routing, class kernels,
+support classification loss, score aggregation and scale, cross-stage
+features, stride and residual blocks. A scale of 0.75 gained 0.21 points
+[0.07, 0.35] on new seeds. Top-3 aggregation lost 0.67 accuracy points.
+The auxiliary cross-entropy gain remained uncertain. Extending layer4
+adaptation to 25 epochs gained 0.09 points [−1.26, 1.45] and lowered direct
+pair accuracy by 0.72 points. Stride 2 accelerated layer3 evaluation, with
+higher accuracy remaining on layer4. The main configuration uses layer4
+for generation and application, ten epochs, GAP and scale 1. [Ablation log](experiments.md)
 
 ## 10. Related works
 

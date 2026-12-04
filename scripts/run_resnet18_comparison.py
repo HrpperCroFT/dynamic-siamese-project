@@ -103,6 +103,8 @@ def _args():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--base-split-manifest", default=None,
                         help="extend support while preserving a previous split's queries")
+    parser.add_argument("--exact-base-split", action="store_true",
+                        help="require the reference support, queries and checkpoint hash")
     return parser.parse_args()
 
 
@@ -488,7 +490,7 @@ def _write_rows(output, rows, fields):
 CLASSIFICATION_BASELINES = {
     "baseline-rn18", "protonet-rn18", "linear-rn18", "cosclf-rn18",
     "relationnet-rn18", "relationgcn", "relationgcn-full", "tsa-resnet18",
-    "vpg-resnet-l3",
+    "vpg-resnet-l3", "vpg-resnet-l4",
 }
 
 
@@ -639,6 +641,12 @@ def _run_method(name, checkpoint, base_model, supports, queries, args, seed,
 
 def main():
     args = _args()
+    if args.exact_base_split and (not args.base_split_manifest or args.force_baselines):
+        raise ValueError("Exact base split requires a reference manifest and fixed checkpoints")
+    reference_splits = None
+    if args.base_split_manifest:
+        base_path = PROJECT_ROOT / args.base_split_manifest
+        reference_splits = json.loads(base_path.read_text(encoding="utf-8"))["splits"]
     args.evaluation_epochs = sorted({int(value) for value in args.eval_at_epochs.split(",")
                                      if value.strip()})
     if args.evaluation_epochs:
@@ -677,10 +685,12 @@ def main():
                    "tsa-resnet18"]
     methods = ([part.strip() for part in args.methods.split(",") if part.strip()]
                if args.methods else all_methods)
-    unknown_methods = sorted(set(methods) - set(all_methods) - {"hyper-sym-episodic-ce", "class-kernel-hyper", "proto-routed-hyper", "hyper-sym-classification", "prototype-router"})
+    unknown_methods = sorted(set(methods) - set(all_methods) - {"vpg-resnet-l4", "hyper-sym-episodic-ce", "class-kernel-hyper", "proto-routed-hyper", "hyper-sym-classification", "prototype-router"})
     if not methods or unknown_methods:
         raise ValueError("Unknown or empty --methods selection: {}".format(
             unknown_methods or args.methods))
+    if "vpg-resnet-l4" in methods and not args.classification_metrics:
+        raise ValueError("vpg-resnet-l4 requires --classification-metrics")
     if args.hyper_head_downsample == "dynamic-residual" and set(methods) - {
             "hyper-sym", "hyper-sym-classification"}:
         raise ValueError("Dynamic refinement supports hyper-sym and hyper-sym-classification")
@@ -735,6 +745,8 @@ def main():
         config["log_support_bce"] = True
     if args.evaluation_epochs:
         config["evaluation_epochs"] = args.evaluation_epochs
+    if args.exact_base_split:
+        config["exact_base_split_sha256"] = _sha256(base_path)
     config_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
     baseline_config = {
         key: config[key] for key in (
@@ -791,9 +803,17 @@ def main():
         _write_rows(output, records, fields)
     for holdout in datasets:
         print("Fold: {}".format(holdout))
-        checkpoint, checkpoint_path, _meta = _load_or_train_fold(
-            holdout, datasets, args, baseline_config_hash)
-        checkpoint_sha = _sha256(checkpoint_path)
+        if args.exact_base_split:
+            reference = reference_splits[holdout]
+            checkpoint_path = PROJECT_ROOT / reference["checkpoint"]
+            checkpoint_sha = _sha256(checkpoint_path)
+            if checkpoint_sha != reference["checkpoint_sha256"]:
+                raise ValueError(f"Reference checkpoint changed for {holdout}: {checkpoint_path}")
+            checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        else:
+            checkpoint, checkpoint_path, _meta = _load_or_train_fold(
+                holdout, datasets, args, baseline_config_hash)
+            checkpoint_sha = _sha256(checkpoint_path)
         previous_hashes = {row["checkpoint_sha256"] for row in records
                            if row["holdout"] == holdout}
         if previous_hashes and previous_hashes != {checkpoint_sha}:
@@ -811,19 +831,19 @@ def main():
                 continue
             _seed(seed)
             base_indices = None
-            if args.base_split_manifest:
-                base_path = Path(args.base_split_manifest)
-                if not base_path.is_absolute():
-                    base_path = PROJECT_ROOT / base_path
-                previous_manifest = json.loads(base_path.read_text(encoding="utf-8"))
+            if reference_splits is not None:
                 try:
-                    base_indices = previous_manifest["splits"][holdout]["seed_episodes"][str(seed)]
+                    base_indices = reference_splits[holdout]["seed_episodes"][str(seed)]
                 except KeyError as exc:
                     raise ValueError("Base split manifest is missing this fold/seed") from exc
             episode, sampled_indices = _nested_episode(
                 target, k_values, args.M_per_class, seed,
                 args.eval_classes or eff_cls, base_indices=base_indices,
                 min_images_per_class=args.min_target_images_per_class)
+            if args.exact_base_split and {
+                    str(cls): indices for cls, indices in sampled_indices.items()
+            } != base_indices:
+                raise ValueError(f"Reference support or queries changed for {holdout}, seed={seed}")
             fold_manifest["seed_episodes"][str(seed)] = sampled_indices
             base_model = SiameseBaseline(embedding_dim=128, pretrained=False)
             baseline_init_rng = torch.get_rng_state()
@@ -835,7 +855,8 @@ def main():
                       for image in entry["support_by_k"][max(k_values)] + entry["query"]]
             feature_cache = FrozenEpisodeFeatures(
                 base_model.tower, args.device, images,
-                levels=("l3", args.feature_level, args.relationgcn_feature_level))
+                levels=("l3", args.feature_level, args.relationgcn_feature_level,
+                        *(("l4",) if "vpg-resnet-l4" in methods else ())))
             previous_baseline = next((float(row["pair_accuracy"]) for row in records
                                       if row["holdout"] == holdout and int(row["seed"]) == seed
                                       and row["method"] == "baseline-rn18"), None)

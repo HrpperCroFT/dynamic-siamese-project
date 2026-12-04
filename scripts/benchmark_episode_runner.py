@@ -66,6 +66,22 @@ BENCHMARKS = {
         "episodes_per_seed": 600,
         "description": "Meta Omnium classification OOD test splits only",
     },
+    "meta-album-micro": {
+        "default_root": "data/meta_album_micro",
+        "default_output": "results/meta_album_micro_support.csv",
+        "sources": {
+            "BCT_Mini_Trn": "../meta_omnium/BCT_Mini_Trn",
+            "BRD_Mini_Trn": "../meta_omnium/BRD_Mini_Trn",
+            "CRS_Mini_Trn": "../meta_omnium/CRS_Mini_Trn",
+        },
+        "targets": {"FNG_Micro": "FNG_Micro", "TEX_ALOT_Micro": "TEX_ALOT_Micro"},
+        "default_shots": "5,10,20",
+        "default_queries": 5,
+        "episodes_per_seed": 150,
+        "checkpoint_namespace": "meta_omnium",
+        "nested_supports": True,
+        "description": "Controlled shot ablation on two Meta-Album Micro datasets",
+    },
 }
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
@@ -73,6 +89,7 @@ DEFAULT_ARCHES = (
     "baseline-rn18,protonet-rn18,linear-rn18,cosclf-rn18,relationnet-rn18,"
     "relationgcn,relationgcn-full,hyper-sym,tsa-resnet18,vpg-resnet-l3"
 )
+VPG_RESNET_LEVELS = {"vpg-resnet-l3": "l3", "vpg-resnet-l4": "l4"}
 CSV_FIELDS = [
     "benchmark", "target", "arch", "seed", "way", "shots",
     "queries_per_class", "episodes", "top1_accuracy_mean",
@@ -138,7 +155,10 @@ def _resolve_spec(root, spec):
     return name.strip(), path.resolve()
 
 
-def _discover_episode(ds, way, shots, queries, seed):
+def _discover_episode(ds, way, shots, queries, seed, nested_max=None):
+    if nested_max is not None:
+        manifest = _sample_episode_manifest(ds, way, shots, queries, seed, nested_max)
+        return (*_restore_episode(ds, manifest), manifest)
     rng = random.Random(seed)
     eligible = [label for label, paths in ds.class_to_paths.items()
                 if len(paths) >= shots + queries]
@@ -165,22 +185,23 @@ def _discover_episode(ds, way, shots, queries, seed):
     return supports, query_set, manifest
 
 
-def _sample_episode_manifest(ds, way, shots, queries, seed):
+def _sample_episode_manifest(ds, way, shots, queries, seed, nested_max=None):
     """Sample the same task as _discover_episode without decoding images."""
     rng = random.Random(seed)
+    support_budget = shots if nested_max is None else nested_max
     eligible = [label for label, paths in ds.class_to_paths.items()
-                if len(paths) >= shots + queries]
+                if len(paths) >= support_budget + queries]
     if len(eligible) < way:
         raise ValueError("Not enough classes to build a resumable episode at {}"
                          .format(ds.path))
     selected = rng.sample(eligible, way)
     episode_classes = []
     for source_label in selected:
-        paths = rng.sample(ds.class_to_paths[source_label], shots + queries)
+        paths = rng.sample(ds.class_to_paths[source_label], support_budget + queries)
         episode_classes.append({
             "class": ds.class_names[source_label],
             "support": [p.relative_to(ds.path).as_posix() for p in paths[:shots]],
-            "query": [p.relative_to(ds.path).as_posix() for p in paths[shots:]],
+            "query": [p.relative_to(ds.path).as_posix() for p in paths[support_budget:]],
         })
     return {"way": way, "shots": shots, "queries_per_class": queries,
             "classes": episode_classes}
@@ -463,13 +484,16 @@ def _relationnet_logits(model, supports, queries, device, epochs=10,
     return torch.stack(class_logits, dim=1).detach().cpu(), query_labels
 
 
+@torch.no_grad()
 def _vpg_resnet18_logits(tower, supports, queries, device,
-                         pi=0.7, epsilon=0.01, alpha=0.6, feature_cache=None):
-    """Exploratory VPG port using layer3 spatial cells in place of ViT tokens."""
+                         pi=0.7, epsilon=0.01, alpha=0.6, feature_cache=None,
+                         feature_level="l3"):
+    """VPG-style local and global evidence from one frozen ResNet stage."""
     def stage_maps(images):
         if feature_cache is not None:
-            return feature_cache.get(images, "l3")[1]
-        return extract_layer3(tower, images, device)
+            return feature_cache.get(images, feature_level)[1]
+        maps = extract_layer3(tower, images, device)
+        return tower.layer4(maps) if feature_level == "l4" else maps
 
     classes = sorted(supports)
     support_maps = {c: stage_maps(supports[c]) for c in classes}
@@ -478,14 +502,14 @@ def _vpg_resnet18_logits(tower, supports, queries, device,
     logit_prior = torch.logit(torch.tensor(pi, device=device))
     for cls in classes:
         support_local[cls] = F.normalize(
-            support_maps[cls].permute(0, 2, 3, 1).reshape(-1, 256), dim=-1)
+            support_maps[cls].permute(0, 2, 3, 1).flatten(0, 2), dim=-1)
         support_global[cls] = F.normalize(
             support_maps[cls].mean((2, 3)).mean(0), dim=0)
     all_logits, labels = [], []
     for local, cls in enumerate(classes):
         qmap = query_maps[cls]
         query_local = F.normalize(
-            qmap.permute(0, 2, 3, 1).reshape(len(qmap), -1, 256), dim=-1)
+            qmap.permute(0, 2, 3, 1).flatten(1, 2), dim=-1)
         query_global = F.normalize(qmap.mean((2, 3)), dim=-1)
         class_scores = []
         for support_cls in classes:
@@ -557,7 +581,7 @@ def _pair_scores_to_class_logits(model, supports, queries, device, feature_cache
 
 def _hyper_pair_scores_to_class_logits(model, supports, queries, device,
                                        query_chunk_size=8, feature_cache=None,
-                                       pair_batch_size=0):
+                                       pair_batch_size=0, kernel_bank_size=0):
     """Exact Hyper-Sym class scores with one frozen-tower pass per image.
 
     The pair function is still evaluated for every query/support pair; only
@@ -575,6 +599,21 @@ def _hyper_pair_scores_to_class_logits(model, supports, queries, device,
         cosine_embeddings = F.normalize(model.emb_head(embeddings), dim=-1)
 
         support_count = len(support_images)
+        if kernel_bank_size and model.head.downsample == "none":
+            cudnn = torch.backends.cudnn
+            # Dense convolution can select TF32 where the grouped path used FP32.
+            with cudnn.flags(enabled=cudnn.enabled, benchmark=cudnn.benchmark,
+                             benchmark_limit=cudnn.benchmark_limit,
+                             deterministic=cudnn.deterministic, allow_tf32=False):
+                forward = model.head.score_grid(
+                    feature_maps[support_count:], kernels[:support_count], kernel_bank_size)
+                reverse = model.head.score_grid(
+                    feature_maps[:support_count], kernels[support_count:], kernel_bank_size)
+            cosine = cosine_embeddings[support_count:] @ cosine_embeddings[:support_count].T
+            scores = cosine + model.combine_alpha * (0.5 * (forward + reverse.T))
+            logits = torch.stack([group.mean(1) for group in scores.split(
+                [len(supports[cls]) for cls in classes], dim=1)], dim=1)
+            return logits.cpu(), query_labels, None
         if pair_batch_size:
             # Traverse the same query × support grid in larger contiguous batches.
             pair_scores = []
@@ -698,6 +737,7 @@ def _make_args(ns, seed):
         max_adapt_pos_pairs_per_class=ns.max_adapt_pos_pairs_per_class,
         cache_frozen_pair_features=True,
         hyper_pair_batch_size=ns.hyper_pair_batch_size,
+        hyper_kernel_bank_size=ns.hyper_kernel_bank_size,
         levels="l2,l3", residual_levels="l3", side_ch=32,
         multi_hidden=32, rn_epochs=ns.rn_epochs, rn_lr=ns.rn_lr,
         rn_hidden=ns.rn_hidden,
@@ -768,15 +808,17 @@ def _evaluate_arch(arch, ckpt, supports, queries, args, seed,
             max_iter=args.tsa_epochs, lr_adapter=args.tsa_lr,
             lr_beta=args.tsa_beta_lr,
         )
-    elif arch == "vpg-resnet-l3":
+    elif arch in VPG_RESNET_LEVELS:
         logits, labels = _vpg_resnet18_logits(
-            base_model.tower, supports, queries, args.device, feature_cache=feature_cache)
+            base_model.tower, supports, queries, args.device, feature_cache=feature_cache,
+            feature_level=VPG_RESNET_LEVELS[arch])
     elif arch == "hyper-sym":
         model = cv.build_from_baseline("hyper-sym", ckpt, args)
         model = cv.adapt_model(model, supports, args, "hyper-sym", feature_cache=feature_cache)
         logits, labels, _ = _hyper_pair_scores_to_class_logits(
             model, supports, queries, args.device, feature_cache=feature_cache,
-            pair_batch_size=getattr(args, "hyper_pair_batch_size", 0))
+            pair_batch_size=getattr(args, "hyper_pair_batch_size", 0),
+            kernel_bank_size=getattr(args, "hyper_kernel_bank_size", 0))
     elif arch in BASELINE_ARCHS or arch == "baseline":
         model = cv._build_baseline_with_embed(ckpt, args).eval()
         if arch == "protonet":
@@ -851,6 +893,8 @@ def _parse_args(benchmark):
                         help="Maximum number of decoded target tensors cached on CPU per domain")
     parser.add_argument("--hyper-pair-batch-size", type=int, default=0,
                         help="Batch size across query/support classes; 0 uses the per-class path")
+    parser.add_argument("--hyper-kernel-bank-size", type=int, default=0,
+                        help="Reference kernels per batched inference call; 0 uses pair batching")
     parser.add_argument("--direct-hyper-pair", action="store_true",
                         help="Also report direct image-pair ranking for Hyper-Sym")
     parser.add_argument(
@@ -889,6 +933,8 @@ def _parse_args(benchmark):
     parser.add_argument("--checkpoint-dir", default="checkpoints/benchmarks")
     parser.add_argument("--force-training", action="store_true",
                         help="retrain source encoder even if its checkpoint exists")
+    parser.add_argument("--require-existing-checkpoints", action="store_true",
+                        help="fail if a compatible source checkpoint cannot be reused")
     parser.add_argument("--dinov3-repo", default=None,
                         help="local clone of the official DINOv3 repository")
     parser.add_argument("--dinov3-weights", default=None,
@@ -928,11 +974,16 @@ def run(benchmark):
 
     seeds = [int(x) for x in ns.seeds.split(",") if x.strip()]
     shots_list = [x.strip() for x in ns.shots.split(",") if x.strip()]
+    nested_max = None
+    if cfg.get("nested_supports"):
+        if not shots_list or any(not shot.isdigit() or int(shot) < 1 for shot in shots_list):
+            raise ValueError("Nested supports require a list of positive fixed shots")
+        nested_max = max(map(int, shots_list))
     arches = [x.strip() for x in ns.arches.split(",") if x.strip()]
     valid_arches = {
         "baseline-rn18", "protonet-rn18", "linear-rn18", "cosclf-rn18",
         "relationnet-rn18", "relationgcn", "relationgcn-full",
-        "hyper-sym", "tsa-resnet18", "vpg-resnet-l3",
+        "hyper-sym", "tsa-resnet18", *VPG_RESNET_LEVELS,
     }
     bad_arches = sorted(set(arches) - valid_arches)
     if bad_arches:
@@ -951,7 +1002,7 @@ def run(benchmark):
     checkpoint_dir = Path(ns.checkpoint_dir)
     if not checkpoint_dir.is_absolute():
         checkpoint_dir = PROJECT_ROOT / checkpoint_dir
-    checkpoint_dir = checkpoint_dir / benchmark.replace("-", "_")
+    checkpoint_dir = checkpoint_dir / cfg.get("checkpoint_namespace", benchmark.replace("-", "_"))
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     print("Benchmark:", benchmark, "—", cfg["description"])
@@ -997,14 +1048,18 @@ def run(benchmark):
     # Older manifests implicitly used l3 for RelationGCN.
     if ns.relationgcn_feature_level != "l3":
         run_config["relationgcn_feature_level"] = ns.relationgcn_feature_level
-    if ns.hyper_pair_batch_size < 0 or ns.target_image_cache < 0:
-        raise ValueError("Cache and pair batch sizes must be nonnegative")
+    if min(ns.hyper_pair_batch_size, ns.hyper_kernel_bank_size, ns.target_image_cache) < 0:
+        raise ValueError("Cache, pair batch and kernel bank sizes must be nonnegative")
     if ns.hyper_pair_batch_size:
         run_config["hyper_pair_batch_size"] = ns.hyper_pair_batch_size
+    if ns.hyper_kernel_bank_size:
+        run_config["hyper_kernel_bank_size"] = ns.hyper_kernel_bank_size
     if ns.target_image_cache:
         run_config["target_image_cache"] = ns.target_image_cache
     if ns.direct_hyper_pair:
         run_config["direct_hyper_pair"] = True
+    if nested_max is not None:
+        run_config["nested_support_max"] = nested_max
     field = CSV_FIELDS + (["direct_pair_accuracy_mean", "direct_pair_accuracy_ci95"]
                           if ns.direct_hyper_pair else [])
     config_path = output.with_suffix(output.suffix + ".config.json")
@@ -1162,10 +1217,10 @@ def run(benchmark):
     if ns.resume and not supplied_manifest and manifest_path.is_file():
         supplied_manifest = str(manifest_path)
     if supplied_manifest:
-        manifest_path = Path(supplied_manifest)
-        if not manifest_path.is_absolute():
-            manifest_path = PROJECT_ROOT / manifest_path
-        with manifest_path.open(encoding="utf-8") as stream:
+        input_manifest_path = Path(supplied_manifest)
+        if not input_manifest_path.is_absolute():
+            input_manifest_path = PROJECT_ROOT / input_manifest_path
+        with input_manifest_path.open(encoding="utf-8") as stream:
             loaded_episode_manifest = json.load(stream)
         if loaded_episode_manifest.get("benchmark") != benchmark:
             raise ValueError("Episode manifest benchmark mismatch: {}".format(
@@ -1175,6 +1230,23 @@ def run(benchmark):
         if any(loaded_roots.get(name) != path
                for name, path in expected_roots.items()):
             raise ValueError("Episode manifest target paths do not match this run")
+        if ns.episode_manifest:
+            for target in selected_targets:
+                for setting in shots_list:
+                    episodes = loaded_episode_manifest["targets"].get(target, {}).get(setting, [])
+                    if len(episodes) < ns.episodes_per_seed:
+                        raise ValueError(f"Episode manifest is incomplete for {target}, K={setting}")
+                if nested_max is not None:
+                    target_episodes = loaded_episode_manifest["targets"][target]
+                    largest = target_episodes[str(nested_max)]
+                    for setting in shots_list:
+                        k = int(setting)
+                        for full, subset in zip(largest[:ns.episodes_per_seed],
+                                                target_episodes[setting][:ns.episodes_per_seed]):
+                            expected = [{**cls, "support": cls["support"][:k]}
+                                        for cls in full["classes"]]
+                            if subset != {**full, "shots": k, "classes": expected}:
+                                raise ValueError(f"Episode manifest has non-nested supports for {target}, K={k}")
     elif ns.resume:
         print("Rebuilding deterministic episode manifest for previous run", flush=True)
         for target_name in selected_targets:
@@ -1188,7 +1260,7 @@ def run(benchmark):
                              if shot_setting == "variable" else int(shot_setting))
                     entry = _sample_episode_manifest(
                         target, ns.way, shots, ns.queries_per_class,
-                        episode_seed)
+                        episode_seed, nested_max)
                     entry["episode_id"] = episode_id
                     saved_episodes.append(entry)
                 episode_manifest["targets"][target_name][shot_setting] = \
@@ -1197,7 +1269,13 @@ def run(benchmark):
             json.dump(episode_manifest, manifest_stream, ensure_ascii=False,
                       indent=2)
         loaded_episode_manifest = episode_manifest
-    if ns.resume and loaded_episode_manifest is not None:
+    if ns.episode_manifest:
+        episode_manifest["targets"] = {
+            target: {shot: loaded_episode_manifest["targets"][target][shot][:ns.episodes_per_seed]
+                     for shot in shots_list}
+            for target in selected_targets
+        }
+    elif ns.resume and loaded_episode_manifest is not None:
         for target_name in selected_targets:
             target = FolderEpisodeDataset(target_map[target_name])
             loaded_episode_manifest.setdefault("targets", {}).setdefault(
@@ -1217,7 +1295,7 @@ def run(benchmark):
                              if shot_setting == "variable" else int(shot_setting))
                     entry = _sample_episode_manifest(
                         target, ns.way, shots, ns.queries_per_class,
-                        episode_seed)
+                        episode_seed, nested_max)
                     entry["episode_id"] = episode_id
                     saved_episodes.append(entry)
                 loaded_episode_manifest["targets"][target_name][shot_setting] = \
@@ -1235,8 +1313,7 @@ def run(benchmark):
         temporary_path.replace(manifest_path)
 
     cache_levels = []
-    if "vpg-resnet-l3" in arches:
-        cache_levels.append("l3")
+    cache_levels.extend(level for arch, level in VPG_RESNET_LEVELS.items() if arch in arches)
     if {"relationgcn", "relationgcn-full"}.intersection(arches):
         cache_levels.append(ns.relationgcn_feature_level)
     if "hyper-sym" in arches:
@@ -1284,6 +1361,8 @@ def run(benchmark):
                 ckpt = saved
                 print("Loaded source checkpoint:", ckpt_path)
             else:
+                if ns.require_existing_checkpoints:
+                    raise ValueError(f"Missing or incompatible source checkpoint: {ckpt_path}")
                 if saved:
                     print("Checkpoint settings/data changed; retraining:", ckpt_path)
                 with Timer(ns.device) as train_timer:
@@ -1363,7 +1442,7 @@ def run(benchmark):
                         if manifest_entry is None:
                             supports, queries, manifest_episode = _discover_episode(
                                 target, ns.way, shots, ns.queries_per_class,
-                                episode_seed)
+                                episode_seed, nested_max)
                         else:
                             supports, queries = _restore_episode(target, manifest_entry)
                             manifest_episode = manifest_entry

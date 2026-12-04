@@ -192,6 +192,31 @@ class ReferenceConditionedHead(nn.Module):
         h = torch.cat(outs, dim=1)                         # (B, N*out)
         return self.out_scale * self.mlp(h).squeeze(-1)    # (B,)
 
+    def score_grid(self, candidates, reference_kernels, bank_size):
+        """Score every candidate against every reference in evaluation mode."""
+        if self.training or self.downsample != "none":
+            raise ValueError("Kernel-bank scoring requires eval mode and no spatial reducer")
+        blocks = []
+        for bank in reference_kernels.split(bank_size):
+            pooled = []
+            for index, norm in enumerate(self.bns):
+                weights = bank[:, index].reshape(
+                    -1, self.in_ch, self.kernel_size, self.kernel_size)
+                features = F.conv2d(candidates, weights, stride=self.stride,
+                                    padding=self.kernel_size // 2)
+                features = features.unflatten(
+                    1, (len(bank), self.out_ch_per_kernel)).flatten(0, 1)
+                features = F.gelu(norm(features))
+                gap = features.mean(dim=(2, 3))
+                if self.pooling == "gap_top5":
+                    spatial = features.flatten(2)
+                    top5 = spatial.topk(min(5, spatial.shape[-1]), dim=-1).values.mean(-1)
+                    gap = 0.5 * (gap + top5)
+                pooled.append(gap)
+            scores = self.out_scale * self.mlp(torch.cat(pooled, dim=1))
+            blocks.append(scores.reshape(len(candidates), len(bank)))
+        return torch.cat(blocks, dim=1)
+
 
 class HyperComparisonNet(nn.Module):
     """Two-tower network with a reference-conditioned learned comparator.

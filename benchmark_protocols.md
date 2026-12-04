@@ -97,6 +97,73 @@ mean time of the classification scoring stage fell from about 101 to 75 ms.
 This measures the head with precomputed features. Total runtime also includes
 adaptation, I/O and other methods, especially TSA and dense RelationGCN.
 
+## Meta-Album Micro support-size study
+
+This study uses two official Micro datasets: [Danish Fungi](https://meta-album.github.io/datasets/FNG.html)
+(OpenML 44272) and [Textures-ALOT](https://meta-album.github.io/datasets/TEX_ALOT.html)
+(OpenML 44274). Both have 20 classes with 40 images per class. These targets
+are separate from the Meta Omnium source datasets used for the shared
+ResNet-18. This is a fixed-shot study on Meta-Album Micro subsets. The
+[Cross-Domain MetaDL challenge](https://proceedings.mlr.press/v191/carrion-ojeda22a.html)
+uses its own data splits and task protocol.
+
+- Use the already trained Meta Omnium source checkpoints for seeds 1–3.
+- Per target, use 150 episodes for each of K=5, 10 and 20, with 5 classes and
+  5 query images per class. Each episode ID fixes the classes and queries.
+  The support sets at K=5 and K=10 are prefixes of the K=20 support.
+- Compare Hyper-Sym, the Siamese baseline, ProtoNet, TSA and VPG-ResNet-L3.
+  Hyper-Sym uses layer4, 10 support epochs, and the same two-kernel head as
+  the Meta Omnium run. Its number of support pairs and optimization steps
+  can increase with K. The experiment measures that full adaptation recipe.
+- Accuracy@1 is primary. Save pair ranking via class profiles for all
+  methods and direct pair ranking for Hyper-Sym. Report separately by
+  target and K, with source-seed intervals. To test whether the gap to TSA
+  shrinks, compute paired seed differences at matched K on fixed episodes.
+
+```powershell
+& .\scripts\run_meta_album_micro.ps1 -Pilot
+& .\scripts\run_meta_album_micro.ps1
+```
+
+The pilot runs 24 episodes (four per target and K, one seed). The full
+configuration uses 2,700 episodes across the three seeds. The script prepares
+the archives if needed and resumes repeated invocations from the matching CSV.
+Results and the episode manifest use the `results/meta_album_micro_support`
+prefix. Use the same `-Pilot` option when resuming the pilot.
+
+The timing pilot on an RTX 4070 SUPER took 142.6 s end to end and
+130.4 s inside the measured method calls. With the existing source
+checkpoints and 900 episodes per K, the measured method times extrapolate
+to 33 min for K=5, 51 min for K=10 and 161 min for K=20. Allow roughly
+4–5 hours overall on the same GPU. The pilot measures four episodes per
+target and K, so the estimate can shift with episode composition and
+runtime overhead. See [pilot timings](results/meta_album_micro_support_pilot.csv).
+
+### Six-domain extension
+
+The extension keeps Danish Fungi and Textures-ALOT and adds [WHOI Plankton](https://meta-album.github.io/datasets/PLK.html),
+[Stanford Dogs](https://meta-album.github.io/datasets/DOG.html), [RSI-CB](https://meta-album.github.io/datasets/RSICB.html),
+and [Stanford 40 Actions](https://meta-album.github.io/datasets/ACT_40.html).
+The downloaded Stanford Dogs Micro archive has 19 classes. All six archives
+provide 40 images per class.
+Use 50 matched episodes per domain and K, three existing source seeds,
+5-way and five query images per class, with nested supports at K=10, 20 and
+30. Compare Hyper-Sym, TSA and ProtoNet. Preserve the Hyper-Sym support
+training recipe and record both the common pair score and its direct score.
+The query classifier batches the same directed convolutions with shared
+reference kernels. Keep the episode manifest with the run.
+Report the paired change in Hyper-Sym minus TSA accuracy@1 by domain,
+including the four new domains as a distinct replication set.
+
+```powershell
+& .\scripts\run_meta_album_micro.ps1 -SixDomains -Pilot
+& .\scripts\run_meta_album_micro.ps1 -SixDomains
+```
+
+The pilot uses one episode per domain and K and one source seed. The full
+run uses 2,700 episodes and resumes with the same options. The output prefix
+is `results/meta_album_micro_six_domains`.
+
 ## Methods and published comparison points
 
 ### BSCD-FSL: source-trained track
