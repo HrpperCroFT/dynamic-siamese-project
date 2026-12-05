@@ -873,6 +873,8 @@ def _parse_args(benchmark):
                         help="comma-separated target names from this benchmark")
     parser.add_argument("--seeds", default="1,2,3,4,5")
     parser.add_argument("--shots", default=cfg["default_shots"])
+    parser.add_argument("--nested-supports", action="store_true",
+                        help="Reuse episode classes and queries across all fixed shot counts")
     parser.add_argument("--way", type=int, default=5)
     parser.add_argument("--queries-per-class", type=int,
                         default=cfg["default_queries"])
@@ -982,7 +984,7 @@ def run(benchmark):
     seeds = [int(x) for x in ns.seeds.split(",") if x.strip()]
     shots_list = [x.strip() for x in ns.shots.split(",") if x.strip()]
     nested_max = None
-    if cfg.get("nested_supports"):
+    if cfg.get("nested_supports") or ns.nested_supports:
         if not shots_list or any(not shot.isdigit() or int(shot) < 1 for shot in shots_list):
             raise ValueError("Nested supports require a list of positive fixed shots")
         nested_max = max(map(int, shots_list))

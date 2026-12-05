@@ -73,11 +73,11 @@ The six domains are Danish Fungi, Textures-ALOT, WHOI Plankton, Stanford Dogs, R
 | VPG-L4 | 75.61 [74.98–76.24] / 82.71 [80.68–84.75] | 83.05 [82.15–83.94] / 86.36 [85.39–87.32] | 85.67 [84.86–86.48] / 87.35 [86.47–88.22] | 86.49 [85.56–87.42] / 87.67 [86.77–88.57] |
 | ProtoNet | 74.78 [73.97–75.59] / 82.11 [79.89–84.34] | 81.94 [81.07–82.80] / 85.54 [84.38–86.70] | 84.24 [83.40–85.08] / 86.38 [85.37–87.38] | 84.84 [83.94–85.73] / 86.58 [85.57–87.59] |
 | VPG-L3 | 71.32 [70.79–71.84] / 79.30 [78.80–79.79] | 75.91 [75.71–76.12] / 80.83 [80.48–81.18] | 79.56 [79.09–80.03] / 82.14 [81.66–82.61] | 80.68 [80.30–81.06] / 82.57 [82.01–83.12] |
-| Siamese baseline¹ | 70.59 [68.84–72.33] / 78.10 [71.99–84.22] | — | — | — |
+| Siamese baseline¹ | 70.59 [68.84–72.33] / 78.10 [71.99–84.22] | 72.22 [70.59–73.85] / 79.30 [77.62–80.99] | 74.47 [72.63–76.30] / 80.01 [78.44–81.59] | 75.06 [73.36–76.76] / 80.24 [78.64–81.84] |
 
-¹ The Siamese baseline was evaluated on both E36 domains at all three K values. It scored **73.19 [70.65–75.73] / 78.91 [73.09–84.72]** at K=10 and **74.67 [72.46–76.88] / 79.51 [73.83–85.19]** at K=20. The dashes mark the six-domain run, which did not include this method. [E36 summary](results/meta_album_micro_support_with_vpg_layers_summary.csv)
+¹ The Siamese baseline was evaluated on both E36 domains at all three K values. It scored **73.19 [70.65–75.73] / 78.91 [73.09–84.72]** at K=10 and **74.67 [72.46–76.88] / 79.51 [73.83–85.19]** at K=20. The six-domain values come from a separate evaluation on the same E39 episodes with ten queries. [E36 summary](results/meta_album_micro_support_with_vpg_layers_summary.csv)
 
-TSA leads Hyper-Sym by 2.99 [2.05–3.93], 2.04 [1.55–2.53] and 2.09 [1.61–2.58] accuracy points at K=10/20/30. On matched seeds 1–3, the intervals for the change in the TSA − Hyper-Sym gap between five and ten queries include zero at each K. At K=30 the gap is near zero on Textures-ALOT and reaches 5.27 points [4.01–6.54] on Stanford 40 Actions. [E39 per-domain results with CIs](results/meta_album_micro_six_domains_q10_summary.csv) · [Five-query run](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv)
+TSA leads Hyper-Sym by 2.99 [2.05–3.93], 2.04 [1.55–2.53] and 2.09 [1.61–2.58] accuracy points at K=10/20/30. On matched seeds 1–3, the intervals for the change in the TSA − Hyper-Sym gap between five and ten queries include zero at each K. At K=30 the gap is near zero on Textures-ALOT and reaches 5.27 points [4.01–6.54] on Stanford 40 Actions. [E39 per-domain results with CIs](results/meta_album_micro_six_domains_q10_with_baseline_summary.csv) · [Five-query run](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv)
 
 ## Conclusions
 

@@ -44,6 +44,27 @@ episode files, and evaluator. Existing source-trained project models are
 evaluated in the source-trained track. Source-free CLIP methods are a distinct
 track and must be reported separately because they do not train on MiniImageNet.
 
+The [support-size launcher](scripts/run_bscd_fsl_support.ps1) runs Hyper-Sym,
+TSA, VPG-L4, ProtoNet and the Siamese baseline on the same frozen MiniImageNet
+ResNet-18 per seed. The local protocol uses nested supports at K=5/20/50 and
+holds the 15 query images per class fixed, with 600 episodes per domain and
+K across five source seeds. The default positive-pair cap for Hyper-Sym is
+250 per class. Report accuracy@1, the common pair metric, and paired seed
+intervals for the change in the TSA gap. CropDiseases uses the locally
+prepared stratified sample. This setup is an independent evaluation.
+
+```powershell
+& .\scripts\run_bscd_fsl_support.ps1 -Pilot
+& .\scripts\run_bscd_fsl_support.ps1
+```
+
+The pilot profiles one episode per domain and K using the existing source
+seed 1 checkpoint. The full launcher reuses or trains source checkpoints
+and resumes the matching output automatically. Use `-EpisodesPerSeed 50`
+for a shorter comparison, with a separate output. `-EpisodeManifest` accepts
+episodes in the runner's JSON format and disables local nested sampling.
+Exact published comparisons still require the [original evaluator and dataset preparation](https://github.com/IBM/cdfsl-benchmark).
+
 ## Meta Omnium (classification only)
 
 This project evaluates the classification task family only. Use the official
