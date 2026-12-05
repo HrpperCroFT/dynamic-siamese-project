@@ -64,57 +64,48 @@ Hyper-Sym trails TSA by 8.84 points [7.73, 9.95] in variable-shot and 7.06 point
 
 ## Meta-Album Micro
 
-The six domains are Danish Fungi, Textures-ALOT, WHOI Plankton, Stanford Dogs, RSI-CB and Stanford 40 Actions. At K=10/20/30, the table uses the latest completed six-domain run with VPG from E38. K=5 is available on Danish Fungi and Textures-ALOT from E36. Both use five classes, five queries per class and three source seeds. Each run uses identical classes and queries across K, with nested support sets. Each cell shows **accuracy@1 / pair accuracy**.
+The six domains are Danish Fungi, Textures-ALOT, WHOI Plankton, Stanford Dogs, RSI-CB and Stanford 40 Actions. K=10/20/30 uses E39 with ten queries per class and five source seeds. The K=5 column comes from the two-domain E36 run with five queries and three seeds. Both runs use five classes and nested supports. Classes and queries are matched across K within each run. Each cell shows **accuracy@1 / pair accuracy**.
 
 | Method | K=5, 2 domains | K=10, 6 domains | K=20, 6 domains | K=30, 6 domains |
 |---|---:|---:|---:|---:|
-| TSA | **76.20 [75.65–76.75] / 84.37 [83.48–85.26]** | **85.56 [85.24–85.88] / 91.11 [90.52–91.69]** | **89.28 [88.52–90.03] / 93.55 [93.42–93.68]** | **90.88 [90.05–91.71] / 94.56 [94.24–94.89]** |
-| Hyper-Sym | 73.59 [72.73–74.44] / 80.32 [77.46–83.18] | 82.96 [81.49–84.43] / 88.83 [87.71–89.96] | 87.45 [86.53–88.36] / 92.31 [91.43–93.19] | 88.90 [87.54–90.26] / 92.90 [91.75–94.04] |
-| VPG-L4 | 75.61 [74.98–76.24] / 82.71 [80.68–84.75] | 83.32 [81.40–85.23] / 87.18 [85.07–89.29] | 85.98 [84.33–87.63] / 88.17 [86.22–90.13] | 86.82 [85.28–88.36] / 88.51 [86.28–90.74] |
-| ProtoNet | 74.78 [73.97–75.59] / 82.11 [79.89–84.34] | 81.99 [79.75–84.23] / 86.46 [84.27–88.66] | 84.48 [82.78–86.19] / 87.11 [84.90–89.32] | 84.98 [83.73–86.24] / 87.38 [84.98–89.78] |
-| VPG-L3 | 71.32 [70.79–71.84] / 79.30 [78.80–79.79] | 75.97 [75.29–76.65] / 80.29 [79.83–80.74] | 79.41 [78.12–80.69] / 81.68 [81.09–82.27] | 80.67 [80.04–81.30] / 82.13 [81.34–82.91] |
+| TSA | **76.20 [75.65–76.75] / 84.37 [83.48–85.26]** | **85.71 [85.51–85.91] / 90.78 [90.57–90.98]** | **89.43 [89.21–89.65] / 93.33 [93.29–93.38]** | **90.92 [90.72–91.13] / 94.37 [94.29–94.45]** |
+| Hyper-Sym | 73.59 [72.73–74.44] / 80.32 [77.46–83.18] | 82.72 [81.93–83.52] / 88.20 [87.25–89.14] | 87.39 [86.96–87.82] / 91.74 [91.29–92.19] | 88.83 [88.38–89.27] / 92.30 [91.83–92.76] |
+| VPG-L4 | 75.61 [74.98–76.24] / 82.71 [80.68–84.75] | 83.05 [82.15–83.94] / 86.36 [85.39–87.32] | 85.67 [84.86–86.48] / 87.35 [86.47–88.22] | 86.49 [85.56–87.42] / 87.67 [86.77–88.57] |
+| ProtoNet | 74.78 [73.97–75.59] / 82.11 [79.89–84.34] | 81.94 [81.07–82.80] / 85.54 [84.38–86.70] | 84.24 [83.40–85.08] / 86.38 [85.37–87.38] | 84.84 [83.94–85.73] / 86.58 [85.57–87.59] |
+| VPG-L3 | 71.32 [70.79–71.84] / 79.30 [78.80–79.79] | 75.91 [75.71–76.12] / 80.83 [80.48–81.18] | 79.56 [79.09–80.03] / 82.14 [81.66–82.61] | 80.68 [80.30–81.06] / 82.57 [82.01–83.12] |
 | Siamese baseline¹ | 70.59 [68.84–72.33] / 78.10 [71.99–84.22] | — | — | — |
 
 ¹ The Siamese baseline was evaluated on both E36 domains at all three K values. It scored **73.19 [70.65–75.73] / 78.91 [73.09–84.72]** at K=10 and **74.67 [72.46–76.88] / 79.51 [73.83–85.19]** at K=20. The dashes mark the six-domain run, which did not include this method. [E36 summary](results/meta_album_micro_support_with_vpg_layers_summary.csv)
 
-The accuracy@1 gaps to TSA are 2.60 [0.82–4.38], 1.83 [0.29–3.37] and 1.98 [0.19–3.76] points at K=10/20/30, respectively. E39 is evaluating ten queries and five source seeds. [Six-domain results with CIs](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv) · [Two-domain results with CIs](results/meta_album_micro_support_with_vpg_layers_summary.csv)
-
-The change varies across domains. From K=10 to K=30 the mean accuracy@1 gap on Stanford Dogs shrank from 2.05 [−1.24, 5.34] to 0.21 [−1.14, 1.57] points, while on Danish Fungi it grew from 2.35 [−4.13, 8.82] to 4.00 [−1.52, 9.52] points. Both models approach 100% on Textures-ALOT.
+TSA leads Hyper-Sym by 2.99 [2.05–3.93], 2.04 [1.55–2.53] and 2.09 [1.61–2.58] accuracy points at K=10/20/30. On matched seeds 1–3, the intervals for the change in the TSA − Hyper-Sym gap between five and ten queries include zero at each K. At K=30 the gap is near zero on Textures-ALOT and reaches 5.27 points [4.01–6.54] on Stanford 40 Actions. [E39 per-domain results with CIs](results/meta_album_micro_six_domains_q10_summary.csv) · [Five-query run](results/meta_album_micro_six_domains_with_vpg_layers_summary.csv)
 
 ## Conclusions
 
 **On LOOCV, Hyper-Sym ranks pairs more effectively than it selects a class.** On matched episodes, it ranks third of 11 methods on class-profile pair accuracy and sixth on accuracy@1. It beats VPG-L4, the cosine classifier and ProtoNet on the pair metric, while all three achieve higher accuracy@1. Images of the same class can have similar score profiles even when both assign their highest score to the wrong class. Among 50 classes, a single such competitor is enough to cause a top-1 error. One possible explanation is that the pairwise loss trains the model to separate same-class from different-class pairs, while classification also depends on how well the averaged scores compare across classes. The dynamic head still helps classification. In E22, including its contribution raised accuracy@1 by 15.41 points [14.47, 16.34] over the cosine component of the same model. [E22 diagnostic](experiments.md#e22-диагностика-вклада-динамической-головы-hyper-sym)
 
-**Absolute accuracy@1 is higher on the external five-way tasks, and relative performance depends on the protocol.** Hyper-Sym ranks near the bottom on Meta Omnium with small support sets. On six-domain Meta-Album Micro, its accuracy@1 rises from 82.96% [81.49–84.43] to 88.90% [87.54–90.26] as K increases from 10 to 30. At K=20 and K=30 it ranks second behind TSA, ahead of VPG and ProtoNet. LOOCV and the external runs differ in class count, domains and source training. The effect of support is clearer within Meta-Album, where classes and queries are matched across K.
+**Absolute accuracy@1 is higher on the external five-way tasks, and relative performance depends on the protocol.** Hyper-Sym ranks near the bottom on Meta Omnium with small support sets. On six-domain Meta-Album Micro, its accuracy@1 rises from 82.72% [81.93–83.52] to 88.83% [88.38–89.27] as K increases from 10 to 30. At K=20 and K=30 it ranks second behind TSA, ahead of VPG and ProtoNet. LOOCV and the external runs differ in class count, domains and source training. The effect of support is clearer within Meta-Album, where classes and queries are matched across K.
 
-**The pair-ranking gap to TSA narrows from K=10 to K=20.** The reduction is 1.03 points [0.23, 1.83]. For accuracy@1 the estimated reduction is 0.77 points [−1.26, 2.81]. At K=30 both models become more accurate, while the mean gap to TSA stops narrowing. Larger support improves Hyper-Sym, and whether it can close the accuracy@1 gap remains open.
+**The gap to TSA narrows on both metrics from K=10 to K=20.** It shrinks by 0.95 accuracy points [0.21, 1.69] and 0.98 points [0.50, 1.47] on class-profile pair accuracy. From K=20 to K=30, Hyper-Sym gains another 1.44 accuracy points [1.10, 1.78], while the accuracy@1 gap remains broadly unchanged and the pair-accuracy gap widens by 0.48 points [0.26, 0.69].
 
-## Inference time and episode cost
+## Inference time and GPU memory
 
-The table below describes historical runs. A separate post-optimization comparison uses matched episodes and an independent feature cache for each method. It records adaptation and evaluation time and peak allocated and reserved CUDA memory per episode. [Profiling protocol and launcher](benchmark_protocols.md#dedicated-runtime-and-memory-measurement)
+E40 profiles the optimized implementation separately on an RTX 4070 SUPER. The table shows K=20, four episodes each on Danish Fungi and Textures-ALOT, 50 queries per episode and one source seed. Time is averaged and memory is the maximum over those eight episodes. The full CSV also includes K=10 and K=30. [Protocol](benchmark_protocols.md#dedicated-runtime-and-memory-measurement) · [Full E40 measurements](results/meta_album_micro_runtime.csv)
 
-Measurements are from an RTX 4070 SUPER. Cells show seconds per episode as mean [95% CI across seeds]. LOOCV scores 500 queries at K=10 and records a separate interval after adaptation. Feature preparation depends on the method and cache state. For Hyper-Sym this interval also includes pair metrics and predates the E37 optimization. The external CSVs record the full time spent in each method, including support adaptation and metric computation. Those results have separate columns.
-
-| Method | LOOCV post-adaptation evaluation | LOOCV full method time | Meta Omnium K=5 full method time | Meta-Album Micro K=20 full method time |
+| Method | Adaptation, s | Inference, ms | Full method, s | Allocated / reserved, MiB |
 |---|---:|---:|---:|---:|
-| TSA | 0.265 [0.264–0.265] | 10.86 [10.83–10.89] | 0.681 [0.674–0.688] | 2.32 [2.30–2.34] |
-| Hyper-Sym | 34.84 [34.82–34.87] | 52.53 [52.46–52.60] | 1.21 [1.21–1.22] | 7.72 [7.71–7.72] |
-| VPG-L3 | 1.75 [1.73–1.77] | 1.75 [1.73–1.77] | 0.015 [0.015–0.015] | 0.050 [0.050–0.051] |
-| VPG-L4 | 1.81 [1.76–1.86] | 1.82 [1.76–1.87] | 0.017 [0.017–0.017] | 0.017 [0.017–0.018] |
-| ProtoNet | 0.010 [0.007–0.014] | 0.013 [0.009–0.016] | 0.002 [0.002–0.002] | 0.036 [0.035–0.037] |
-| Linear classifier | 0.00008 [0.00007–0.00009] | 0.024 [0.020–0.028] | 0.008 [0.008–0.008] | — |
-| Cosine classifier | 0.00021 [0.00018–0.00024] | 0.032 [0.030–0.034] | 0.011 [0.011–0.011] | — |
-| Siamese baseline | 0.463 [0.430–0.496] | 0.465 [0.432–0.499] | 0.017 [0.017–0.017] | — |
-| RelationNet | 0.024 [0.022–0.026] | 0.917 [0.900–0.934] | — | — |
-| RelationGCN dense | 63.14 [62.97–63.31] | 184.81 [184.56–185.07] | — | — |
-| RelationGCN depthwise | 80.59 [80.55–80.64] | 110.33 [110.28–110.38] | — | — |
-| Prototype router¹ | — | 0.469 [0.428–0.511] | — | — |
-| Proto-Routed Hyper-Sym¹ | — | 19.70 [19.59–19.80] | — | — |
-| Class-kernel Hyper-Sym¹ | — | 21.30 [21.19–21.42] | — | — |
+| TSA | 2.192 | 40.35 | 2.329 | 1440 / 1672 |
+| Hyper-Sym | 7.624 | 8.55 | 7.734 | 384 / 566 |
+| VPG-L4 | 0.000 | 72.34 | 0.074 | 283 / 406 |
+| ProtoNet | 0.000 | 46.02 | 0.047 | 277 / 400 |
+| VPG-L3 | 0.000 | 72.41 | 0.074 | 295 / 400 |
+| Siamese baseline | 0.000 | 48.43 | 0.050 | 277 / 400 |
+| Linear classifier | 0.006 | 0.07 | 0.053 | 277 / 400 |
+| Cosine classifier | 0.009 | 0.18 | 0.055 | 277 / 400 |
+| RelationNet | 0.041 | 1.48 | 0.090 | 277 / 404 |
+| RelationGCN dense | 5.388 | 1113.79 | 7.054 | 3610 / 4306 |
+| RelationGCN depthwise | 1.287 | 1590.87 | 2.929 | 811 / 1196 |
 
-¹ Separate E18–E19 runs. These runs did not record an inference-phase measurement. A dash in an external benchmark column marks a method absent from that run.
-
-Hyper-Sym is faster than both RelationGCN variants in the measured LOOCV evaluation phase. TSA and the simpler classifiers are faster than Hyper-Sym. At K=20 on Meta-Album Micro, the full Hyper-Sym episode also takes longer than TSA. The separate measurement of optimized inference on cached features appears below. [LOOCV](results/loocv_resnet18_k10_classification_25plus_with_vpg_layers.csv) · [Meta Omnium](results/meta_omnium_final_with_vpg_layers.csv) · [Meta-Album Micro](results/meta_album_micro_six_domains_with_vpg_layers.csv)
+At K=20 Hyper-Sym peaks at **384 MiB** of allocated CUDA memory versus **1,440 MiB** for TSA, while a full episode takes **7.73 s versus 2.33 s**. Hyper-Sym's inference phase takes 8.55 ms on already extracted features. TSA's inference phase includes the adapted encoder pass. For the linear and cosine heads, feature preparation is included in full method time. Use the full method column to compare overall latency. The CUDA figures are process-level counters. Windows shared GPU memory was outside this measurement.
 
 ## Hyper-Sym checks and limitations
 
