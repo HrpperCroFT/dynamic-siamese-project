@@ -44,6 +44,27 @@ episode files, and evaluator. Existing source-trained project models are
 evaluated in the source-trained track. Source-free CLIP methods are a distinct
 track and must be reported separately because they do not train on MiniImageNet.
 
+The [support-size launcher](scripts/run_bscd_fsl_support.ps1) runs Hyper-Sym,
+TSA, VPG-L4, ProtoNet and the Siamese baseline on the same frozen MiniImageNet
+ResNet-18 per seed. The local protocol uses nested supports at K=5/20/50 and
+holds the 15 query images per class fixed, with 600 episodes per domain and
+K across five source seeds. The default positive-pair cap for Hyper-Sym is
+250 per class. Report accuracy@1, the common pair metric, and paired seed
+intervals for the change in the TSA gap. CropDiseases uses the locally
+prepared stratified sample. This setup is an independent evaluation.
+
+```powershell
+& .\scripts\run_bscd_fsl_support.ps1 -Pilot
+& .\scripts\run_bscd_fsl_support.ps1
+```
+
+The pilot profiles one episode per domain and K using the existing source
+seed 1 checkpoint. The full launcher reuses or trains source checkpoints
+and resumes the matching output automatically. Use `-EpisodesPerSeed 50`
+for a shorter comparison, with a separate output. `-EpisodeManifest` accepts
+episodes in the runner's JSON format and disables local nested sampling.
+Exact published comparisons still require the [original evaluator and dataset preparation](https://github.com/IBM/cdfsl-benchmark).
+
 ## Meta Omnium (classification only)
 
 This project evaluates the classification task family only. Use the official
@@ -163,6 +184,26 @@ including the four new domains as a distinct replication set.
 The pilot uses one episode per domain and K and one source seed. The full
 run uses 2,700 episodes and resumes with the same options. The output prefix
 is `results/meta_album_micro_six_domains`.
+
+### Dedicated runtime and memory measurement
+
+Run [the profiling launcher](scripts/run_meta_album_runtime.ps1) after E39
+with exclusive use of the GPU. It profiles the eleven main methods on
+Danish Fungi and Textures-ALOT with K=10/20/30, ten queries per class,
+four matched episodes per domain and K, and source seed 1. Hyper-Sym
+uses the optimized kernel bank. Each method starts with its own empty
+feature cache and a cleared CUDA allocator cache. Phase times follow
+method boundaries: TSA evaluation includes its adapted encoder pass,
+while a frozen method can reuse features already extracted during its
+support setup. Report full method time alongside both phases.
+
+The CSV `results/meta_album_micro_runtime.csv` includes the maximum
+PyTorch CUDA allocated and reserved memory over the sampled episodes
+in MiB. These process-level counters include resident model weights
+and cached tensors. Windows shared GPU memory has a separate counter.
+The benchmark runs the same classification and common pair metric for
+all methods. The sample describes runtime on this hardware and these
+episodes. It uses one source seed.
 
 ## Methods and published comparison points
 

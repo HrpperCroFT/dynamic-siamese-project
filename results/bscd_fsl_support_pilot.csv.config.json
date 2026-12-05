@@ -1,0 +1,65 @@
+{
+  "benchmark": "bscd-fsl",
+  "source_roots": {
+    "miniImageNet": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\data\\bscd_fsl\\miniImageNet\\train"
+  },
+  "target_roots": {
+    "CropDiseases": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\data\\bscd_fsl\\CropDiseases",
+    "EuroSAT": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\data\\bscd_fsl\\EuroSAT",
+    "ISIC": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\data\\bscd_fsl\\ISIC",
+    "ChestX": "C:\\Users\\hrppe\\Documents\\dynamic kernel\\dynamic_siamese_project\\data\\bscd_fsl\\ChestX"
+  },
+  "seeds": [
+    1
+  ],
+  "shots": [
+    "5",
+    "20",
+    "50"
+  ],
+  "architectures": [
+    "baseline-rn18",
+    "protonet-rn18",
+    "vpg-resnet-l4",
+    "hyper-sym",
+    "tsa-resnet18"
+  ],
+  "episodes_per_seed": 1,
+  "progress_every": 1,
+  "way": 5,
+  "queries_per_class": 15,
+  "source_classes": 0,
+  "source_images_per_class": 0,
+  "baseline_epochs": 12,
+  "baseline_lr": 0.0001,
+  "neg_same_domain_ratio": 0.5,
+  "batch_size": 32,
+  "adapt_epochs": 10,
+  "max_adapt_pos_pairs_per_class": 250,
+  "lr_side": 0.0003,
+  "feature_level": "l4",
+  "n_kernels": 2,
+  "out_ch": 16,
+  "rn_epochs": 10,
+  "rn_lr": 0.0005,
+  "rn_hidden": 64,
+  "rn_max_pairs_per_class": 25,
+  "relationgcn": [
+    5,
+    0.001,
+    4,
+    25
+  ],
+  "tsa": [
+    40,
+    0.5,
+    1.0
+  ],
+  "device": "cuda",
+  "hyper_pair_batch_size": 64,
+  "hyper_kernel_bank_size": 32,
+  "target_image_cache": 1024,
+  "direct_hyper_pair": true,
+  "profile_runtime": true,
+  "nested_support_max": 50
+}
